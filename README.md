@@ -81,7 +81,7 @@ The userscript contains the same features as the main filter and updates through
 
 ### Keeping a translated page
 
-Translated pages redirect to the original site, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice lasts until you close that tab, so links within the translated site keep working.
+Translated pages redirect to the original site, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice is stored for the current translated origin in that tab. For another translated origin, add the marker again.
 
 ## How it works
 
@@ -110,7 +110,7 @@ The filter does not translate content itself. Its purpose is to preserve the lan
 ## Known limitations
 
 - **YouTube:** Original titles and audio selection are experimental. Subtitles, thumbnails, chapters, and mobile-specific interfaces are not fully supported. Descriptions and channel names need the optional filter.
-- **Google Search:** Original titles and snippets can only be restored when Google's page contains the necessary information.
+- **Google Search:** Only verified organic result pairs are restored. AI Mode, known AI Overview containers, and unrelated links are left untouched. A translated title without an original counterpart opens the original URL on activation when confidently identified. Unrecognized layouts are left unchanged.
 - **Reddit:** The filter removes translation parameters from URLs but does not change Reddit account preferences.
 - **Social sites:** Optional restoration relies on visible interface controls and may be affected by website updates. It only recognizes a set list of "Show original" labels.
 - **Google Translate:** Translated pages redirect to the original site, including when translation was requested manually, unless you use [`#keep-translation`](#keeping-a-translated-page).

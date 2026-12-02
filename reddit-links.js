@@ -10,7 +10,9 @@
   const clean = href => {
     try {
       const url = new URL(href, location.href);
-      if (!url.searchParams.has('tl')) return null;
+      if (!['http:', 'https:'].includes(url.protocol) ||
+        !(url.hostname === 'reddit.com' || url.hostname.endsWith('.reddit.com')) ||
+        !url.searchParams.has('tl')) return null;
       url.searchParams.delete('tl');
       return url.href;
     } catch (_) { return null; }
