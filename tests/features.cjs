@@ -369,6 +369,16 @@ async function testSocialNoNavigation() {
   assert.deepEqual(clicks.sort(), ['label', 'ok']);
 }
 
+async function testSocialUnrelatedControls() {
+  const dom = page('<main><button id="unrelated">Show original</button></main>', 'https://x.com/home');
+  let clicks = 0;
+  dom.window.document.querySelector('button').addEventListener('click', () => clicks++);
+  dom.window.eval(code.social());
+  await sleep(400);
+  assert.equal(clicks, 0, 'Unrecognized page regions must not be clicked');
+  dom.window.close();
+}
+
 function testRedditLanding() {
   let redirected = null;
   const location = { href: 'https://www.reddit.com/r/a/?tl=pt-br&x=1', replace: value => { redirected = value; } };
@@ -463,6 +473,7 @@ async function main() {
   await testDetails();
   await testSocialLongFeed();
   await testSocialNoNavigation();
+  await testSocialUnrelatedControls();
   testRedditLanding();
   testRedditInSite();
   testDebugIsOptIn();
