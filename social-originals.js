@@ -4,12 +4,12 @@
   'use strict';
   if (window.__agSocialOriginalsInstalled) return;
   const onHost = (...domains) => domains.some(domain => location.hostname === domain || location.hostname.endsWith('.' + domain));
-  // Post containers first; the fallback is used only on pages with no such posts.
-  const site = onHost('x.com', 'twitter.com') ? { posts: 'article[data-testid="tweet"]', fallback: 'main' }
-    : onHost('linkedin.com') ? { posts: '.feed-shared-update-v2, .occludable-update', fallback: 'main' }
-    : onHost('facebook.com') ? { posts: '[role="article"]', fallback: '[role="main"]' }
-    : onHost('instagram.com') ? { posts: 'article', fallback: 'main' }
-    : onHost('threads.net', 'threads.com') ? { posts: '[data-pressable-container]', fallback: 'main' }
+  // Only known post containers qualify; unrelated page controls must not be clicked.
+  const site = onHost('x.com', 'twitter.com') ? { posts: 'article[data-testid="tweet"]' }
+    : onHost('linkedin.com') ? { posts: '.feed-shared-update-v2, .occludable-update' }
+    : onHost('facebook.com') ? { posts: '[role="article"]' }
+    : onHost('instagram.com') ? { posts: 'article' }
+    : onHost('threads.net', 'threads.com') ? { posts: '[data-pressable-container]' }
     : null;
   if (!site) return;
   window.__agSocialOriginalsInstalled = true;
@@ -36,14 +36,15 @@
   const clicked = new WeakSet();
   const run = () => {
     if (document.hidden) return;
-    let scopes = document.querySelectorAll(site.posts);
-    if (!scopes.length) scopes = document.querySelectorAll(site.fallback);
+    const scopes = document.querySelectorAll(site.posts);
     let checked = 0;
     // Posts away from the viewport cost nothing, so long feeds cannot use up the budget.
     for (const scope of scopes) {
       if (!near(scope)) continue;
       for (const el of scope.querySelectorAll('button,[role="button"],a:not([href])')) {
-        if (clicked.has(el) || !near(el)) continue;
+        if (clicked.has(el) || !near(el) || el.disabled || el.hidden ||
+          el.getAttribute('aria-disabled') === 'true' || el.closest?.('[hidden],[aria-hidden="true"]') ||
+          (el.tagName === 'BUTTON' && el.type === 'submit' && el.form)) continue;
         if (++checked > 700) return;
         if (!exact.has(normalize(el.textContent)) && !exact.has(normalize(el.getAttribute('aria-label')))) continue;
         if (navigates(el)) continue;

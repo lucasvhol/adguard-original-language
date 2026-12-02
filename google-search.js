@@ -1,70 +1,130 @@
-/* Google Search original-language restoration.
-   Based on the independently MIT-licensed research implementation by EstebanAlpha:
-   https://greasyfork.org/en/scripts/570066-google-search-no-auto-translate
-   Site DOM selectors are volatile: this implementation changes only result groups
-   where a translated and original block coexist. */
+/* Conservative Google Search original-language restoration.
+   Based on MIT-licensed research by EstebanAlpha:
+   https://greasyfork.org/en/scripts/570066-google-search-no-auto-translate */
 (() => {
   'use strict';
   if (window.__agOriginalGoogleSearchInstalled) return;
-  if (location.pathname !== '/search' && !(location.pathname === '/' && new URL(location.href).searchParams.has('q'))) return;
+  const isSearch = () => {
+    const url = new URL(location.href);
+    return (url.pathname === '/search' || (url.pathname === '/' && url.searchParams.has('q'))) &&
+      !url.searchParams.getAll('udm').includes('50') && !url.searchParams.has('tbm');
+  };
+  if (!isSearch()) return;
   window.__agOriginalGoogleSearchInstalled = true;
   /* @include lib/debug.js */
   /* @include lib/translated-url.js */
 
-  const translatedBlocks = new WeakSet();
-  const translatedLinks = 'a[href*="translate.google.com/translate"],a[href*="translate.google.com/website"],a[href*=".translate.goog"]';
-
-  const hide = el => {
-    if (el.style.getPropertyValue('display') !== 'none' || el.style.getPropertyPriority('display') !== 'important') {
-      el.style.setProperty('display', 'none', 'important');
-    }
+  const roots = '#search, #rso';
+  const cards = '.MjjYud, [data-dsrp]';
+  const protectedSelectors = '#m-x-content, [data-attrid*="ai_overview"], [data-attrid*="ai-overview"], [role="dialog"], [role="complementary"], #rhs, #kp-wp-tab-overview';
+  const protectedNode = el => {
+    if (!el || el.closest(protectedSelectors)) return true;
+    return Boolean(el.closest('[data-hveid]')?.querySelector('#m-x-content'));
   };
-  const show = el => {
-    if (el.hidden) el.hidden = false;
-    if (el.style.getPropertyValue('display') === 'none') el.style.removeProperty('display');
+  const eligible = card => Boolean(card?.closest(roots)) &&
+    !protectedNode(card) && !card.querySelector(protectedSelectors);
+  const titleLink = block => {
+    const links = Array.from(block.querySelectorAll('a[href]')).filter(a =>
+      a.querySelector('h3') || a.closest('h3'));
+    return links.length === 1 ? links[0] : null;
+  };
+  const directUrl = href => {
+    try {
+      const url = new URL(href);
+      return isSafeOriginal(url) ? url.href : null;
+    } catch (_) { return null; }
+  };
+
+  // Restore only our own changes when a result disappears or is reused.
+  const applied = new Map();
+  const snapshot = el => ({ display: el.style.getPropertyValue('display'),
+    priority: el.style.getPropertyPriority('display'), hidden: el.hidden });
+  const same = (a, b) => a.display === b.display && a.priority === b.priority && a.hidden === b.hidden;
+  const originalState = el => {
+    const entry = applied.get(el);
+    const now = snapshot(el);
+    return entry && same(now, entry.after) ? entry.before : now;
+  };
+  const wasHidden = el => {
+    const state = originalState(el);
+    return state.hidden || state.display === 'none';
+  };
+  const setState = (el, state) => {
+    if (state.display) el.style.setProperty('display', state.display, state.priority);
+    else el.style.removeProperty('display');
+    if (el.hidden !== state.hidden) el.hidden = state.hidden;
+  };
+  const reconcile = desired => {
+    for (const [el, entry] of applied) {
+      if (desired.has(el)) continue;
+      if (same(snapshot(el), entry.after)) setState(el, entry.before);
+      applied.delete(el);
+    }
+    for (const [el, hide] of desired) {
+      const before = originalState(el);
+      const after = hide ? { ...before, display: 'none', priority: 'important' }
+        : { ...before, hidden: false, display: before.display === 'none' ? '' : before.display,
+            priority: before.display === 'none' ? '' : before.priority };
+      if (!same(snapshot(el), after)) setState(el, after);
+      if (!same(before, after)) applied.set(el, { before, after });
+      else applied.delete(el);
+    }
   };
 
   const restore = () => {
-    const translatedContainers = new Set();
-    const groupParents = new Set();
-    for (const block of document.querySelectorAll('.uIV6Ge')) {
-      if (block.parentElement) groupParents.add(block.parentElement);
-    }
-
-    for (const parent of groupParents) {
-      const blocks = Array.from(parent.children).filter(el => el.classList?.contains('uIV6Ge'));
-      if (blocks.length < 2) continue;
-      const translated = blocks.find(block => translatedBlocks.has(block) || Array.from(block.querySelectorAll('a[href]')).some(a => getOriginalUrl(a.href)));
-      const original = blocks.find(block => block !== translated && block.querySelector('a[href]'));
-      if (!translated || !original) continue;
-      translatedBlocks.add(translated);
-      hide(translated);
-      show(original);
-      const container = parent.closest('.MjjYud, [data-dsrp]');
-      if (container) translatedContainers.add(container);
-    }
-
-    for (const container of translatedContainers) {
-      for (const wrapper of container.querySelectorAll('.VwiC3b')) {
-        const snippets = Array.from(wrapper.querySelectorAll('.Pa9Ggf'));
-        if (snippets.length < 2) continue;
-        const laterHidden = snippets.slice(1).some(el => el.hidden || el.style.getPropertyValue('display') === 'none');
-        if (!laterHidden) continue;
-        hide(snippets[0]);
-        snippets.slice(1).forEach(show);
+    const desired = new Map();
+    if (!isSearch()) { reconcile(desired); return; }
+    let count = 0;
+    for (const card of document.querySelectorAll('#search .MjjYud, #search [data-dsrp], #rso .MjjYud, #rso [data-dsrp]')) {
+      if (!eligible(card)) continue;
+      const parents = new Set(Array.from(card.querySelectorAll('.uIV6Ge'))
+        .filter(block => block.closest(cards) === card && !protectedNode(block))
+        .map(block => block.parentElement));
+      const verified = [];
+      for (const parent of parents) {
+        const blocks = Array.from(parent.children).filter(el => el.classList.contains('uIV6Ge'));
+        if (blocks.length !== 2) continue;
+        const entries = blocks.map(block => ({ block, link: titleLink(block) }));
+        if (entries.some(e => !e.link || protectedNode(e.link))) continue;
+        const translated = entries.filter(e => getOriginalUrl(e.link.href));
+        if (translated.length !== 1) continue;
+        const original = entries.find(e => e !== translated[0]);
+        if (directUrl(original.link.href) !== getOriginalUrl(translated[0].link.href)) continue;
+        if (!wasHidden(original.block) || wasHidden(translated[0].block)) continue;
+        verified.push({ translated: translated[0].block, original: original.block });
       }
-      for (const bar of container.querySelectorAll('.nlNnsd')) hide(bar);
+      if (verified.length !== 1) continue;
+      const pair = verified[0];
+      desired.set(pair.translated, true);
+      desired.set(pair.original, false);
+      const wrappers = Array.from(card.querySelectorAll('.VwiC3b'))
+        .filter(el => el.closest(cards) === card && !protectedNode(el));
+      if (wrappers.length === 1) {
+        const snippets = Array.from(wrappers[0].querySelectorAll('.Pa9Ggf'));
+        if (snippets.length === 2 && snippets.every(el => !protectedNode(el)) &&
+          !wasHidden(snippets[0]) && wasHidden(snippets[1])) {
+          desired.set(snippets[0], true);
+          desired.set(snippets[1], false);
+        }
+      }
+      // Keep explicit translation controls usable.
+      count++;
     }
-
-    // Link-only fallback when the original title/snippet is not in the page.
-    // This does NOT falsely claim to have restored the original text.
-    let rewritten = 0;
-    for (const a of document.querySelectorAll(translatedLinks)) {
-      const original = getOriginalUrl(a.href);
-      if (original && a.href !== original) { a.href = original; rewritten++; }
-    }
-    if (translatedContainers.size || rewritten) agDebug('google-search: restored', translatedContainers.size, 'results,', rewritten, 'links');
+    reconcile(desired);
+    if (count) agDebug('google-search: verified organic results', count);
   };
+
+  // Only rewrite an identified organic title on activation, never citation links.
+  const fixLink = event => {
+    if (!isSearch()) return;
+    const link = event.target?.closest?.('a[href]');
+    const block = link?.closest('.uIV6Ge');
+    if (!block || titleLink(block) !== link || !eligible(block.closest(cards)) || protectedNode(link)) return;
+    const original = getOriginalUrl(link.href);
+    if (original) link.href = original;
+  };
+  document.addEventListener('click', fixLink, true);
+  document.addEventListener('auxclick', fixLink, true);
 
   let pending = false;
   const schedule = () => {
@@ -72,21 +132,24 @@
     pending = true;
     setTimeout(() => { pending = false; restore(); }, 120);
   };
-  const observe = () => {
-    // Watch the whole page: results added by "more results" can land outside #search.
+  const relevant = mutation => {
+    const el = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
+    if (el?.closest(roots) && !protectedNode(el)) return true;
+    return mutation.type === 'childList' &&
+      [...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 1 &&
+        (node.matches(roots) || node.querySelector(roots) || node.matches('#m-x-content') || node.querySelector('#m-x-content')));
+  };
+  const start = () => {
+    restore();
     const root = document.body || document.documentElement;
     if (!root) return;
     new MutationObserver(mutations => {
-      if (mutations.some(m => m.type === 'childList' && m.addedNodes.length > 0 ||
-        m.type === 'attributes' && m.attributeName === 'style' &&
-        (m.target.classList?.contains('uIV6Ge') || m.target.classList?.contains('Pa9Ggf')))) schedule();
-    }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+      if (!isSearch() ? applied.size > 0 : mutations.some(relevant)) schedule();
+    }).observe(root, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['style', 'hidden', 'href', 'class', 'id', 'data-attrid'] });
   };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => { restore(); observe(); }, { once: true });
-  } else {
-    restore();
-    observe();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
   window.addEventListener('pageshow', schedule);
+  window.addEventListener('popstate', schedule);
 })();

@@ -46,24 +46,59 @@ function testKeepTranslation() {
 }
 
 async function testSearchGoo() {
-  const dom = page(`<div class="MjjYud"><div id="p">
-    <div class="uIV6Ge"><a id="t" href="https://example-com.translate.goog/a?_x_tr_sl=en">traduzido</a></div>
-    <div class="uIV6Ge" style="display:none"><a href="https://example.com/a">original</a></div>
-  </div></div><a id="lone" href="https://other-org.translate.goog/?_x_tr_sl=en">solo</a>`, 'https://www.google.de/search?q=demo');
-  dom.window.eval(code.search());
-  await sleep(50); // jsdom fires DOMContentLoaded after construction.
+  const proxy = 'https://example-com.translate.goog/a?_x_tr_sl=en';
+  const pair = (id, original = 'https://example.com/a') =>
+    '<div class="MjjYud" id="' + id + '"><div>' +
+    '<div class="uIV6Ge"><a href="' + proxy + '"><h3>traduzido</h3></a></div>' +
+    '<div class="uIV6Ge" style="display:none"><a href="' + original + '"><h3>original</h3></a></div>' +
+    '</div><div class="VwiC3b"><span class="Pa9Ggf">traduzido</span><span class="Pa9Ggf" hidden>original</span></div>' +
+    '<button class="nlNnsd">Translate</button></div>';
+  const dom = page('<div id="search"><div id="rso">' + pair('organic') +
+    pair('mismatch', 'https://other.org/a') +
+    '<div data-hveid="ai"><div id="m-x-content"></div>' + pair('ai') + '</div>' +
+    '<div role="dialog">' + pair('dialog') + '</div>' +
+    '<div class="MjjYud"><div class="uIV6Ge"><a id="fallback" href="' + proxy + '"><h3>only translated</h3></a></div></div>' +
+    '</div></div><a id="lone" href="' + proxy + '">citation</a>', 'https://www.google.de/search?q=demo');
   const { document } = dom.window;
-  const [translated, original] = document.querySelectorAll('.uIV6Ge');
-  assert.equal(translated.style.display, 'none');
-  assert.equal(original.style.display, '');
-  assert.equal(document.querySelector('#lone').href, 'https://other.org/');
-
-  // Results appended outside #search, as "more results" can do, are still handled.
-  const late = document.createElement('div');
-  late.innerHTML = '<a id="late" href="https://late-org.translate.goog/?_x_tr_sl=en">x</a>';
-  document.body.append(late);
-  await sleep(250);
-  assert.equal(document.querySelector('#late').href, 'https://late.org/');
+  dom.window.eval(code.search());
+  await sleep(300);
+  const blocks = id => document.querySelectorAll('#' + id + ' .uIV6Ge');
+  assert.equal(blocks('organic')[0].style.display, 'none');
+  assert.equal(blocks('organic')[1].style.display, '');
+  assert.equal(document.querySelector('#organic .Pa9Ggf').style.display, 'none');
+  assert.equal(document.querySelectorAll('#organic .Pa9Ggf')[1].hidden, false);
+  assert.equal(document.querySelector('#organic button').style.display, '');
+  for (const id of ['mismatch', 'ai', 'dialog']) {
+    assert.equal(blocks(id)[0].style.display, '', id);
+    assert.equal(blocks(id)[1].style.display, 'none', id);
+    assert.equal(blocks(id)[0].querySelector('a').href, proxy, id);
+  }
+  const lone = document.querySelector('#lone');
+  lone.addEventListener('click', e => e.preventDefault());
+  lone.click();
+  assert.equal(lone.href, proxy);
+  const fallback = document.querySelector('#fallback');
+  fallback.addEventListener('click', e => e.preventDefault());
+  fallback.click();
+  assert.equal(fallback.href, 'https://example.com/a');
+  document.querySelector('#organic .uIV6Ge + .uIV6Ge a').href = 'https://different.org/';
+  await sleep(300);
+  assert.equal(blocks('organic')[0].style.display, '');
+  assert.equal(blocks('organic')[1].style.display, 'none');
+  document.querySelector('#rso').insertAdjacentHTML('beforeend', pair('late'));
+  await sleep(300);
+  assert.equal(blocks('late')[0].style.display, 'none');
+  dom.window.history.pushState({}, '', '/search?q=demo&udm=50');
+  dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
+  await sleep(300);
+  assert.equal(blocks('late')[0].style.display, '');
+  dom.window.close();
+  const ai = page('<div id="search">' + pair('ai-mode') + '</div>', 'https://www.google.com/search?q=x&udm=50');
+  ai.window.eval(code.search());
+  await sleep(200);
+  assert.equal(ai.window.document.querySelector('.uIV6Ge').style.display, '');
+  assert.equal(ai.window.__agOriginalGoogleSearchInstalled, undefined);
+  ai.window.close();
 }
 
 function titlesPage(count, url = 'https://www.youtube.com/') {
@@ -234,6 +269,42 @@ async function testAudioGivesUp() {
   assert.equal(early.cleared, 0, 'Tracks that load late still get a chance');
 }
 
+async function testAudioNoPlayer() {
+  let tick, cleared = 0, now = 0;
+  const ctx = { window: {}, location: { hostname: 'www.youtube.com', pathname: '/' },
+    document: { querySelector: () => null, addEventListener() {}, documentElement: {} },
+    Date: { now: () => now }, MutationObserver: class { observe() {} }, setTimeout: () => 1,
+    setInterval: fn => { tick = fn; return 1; }, clearInterval: () => { cleared++; } };
+  vm.runInNewContext(code.audio(), ctx);
+  await tick();
+  now = 16000;
+  await tick();
+  assert.equal(cleared, 1, 'Polling must end even when a player never appears');
+}
+
+async function testAudioNavigationRace() {
+  let tick, navigate, resolveTracks, switched = 0;
+  let video = 'abcdefghijk';
+  const original = { id: 'o', display: { name: 'Original' } };
+  const dubbed = { id: 'd', display: { name: 'Português' } };
+  const player = { getPlayerResponse: () => ({ videoDetails: { videoId: video } }),
+    getAvailableAudioTracks: () => new Promise(resolve => { resolveTracks = resolve; }),
+    getAudioTrack: () => dubbed, setAudioTrack: () => { switched++; } };
+  const ctx = { window: {}, location: { hostname: 'www.youtube.com', pathname: '/watch' },
+    document: { querySelector: () => player, documentElement: {},
+      addEventListener: (event, fn) => { if (event === 'yt-navigate-finish') navigate = fn; } },
+    MutationObserver: class { observe() {} }, setTimeout: () => 1,
+    setInterval: fn => { tick = fn; return 1; }, clearInterval() {}, atob };
+  vm.runInNewContext(code.audio(), ctx);
+  const pending = tick();
+  await sleep(0);
+  video = 'zzzzzzzzzzz';
+  navigate();
+  resolveTracks([dubbed, original]);
+  await pending;
+  assert.equal(switched, 0, 'Stale audio response must not change the next video');
+}
+
 function testAudioSkipsStudio() {
   const window = {};
   vm.runInNewContext(code.audio(), { window, location: { hostname: 'studio.youtube.com' } });
@@ -298,6 +369,16 @@ async function testSocialNoNavigation() {
   assert.deepEqual(clicks.sort(), ['label', 'ok']);
 }
 
+async function testSocialUnrelatedControls() {
+  const dom = page('<main><button id="unrelated">Show original</button></main>', 'https://x.com/home');
+  let clicks = 0;
+  dom.window.document.querySelector('button').addEventListener('click', () => clicks++);
+  dom.window.eval(code.social());
+  await sleep(400);
+  assert.equal(clicks, 0, 'Unrecognized page regions must not be clicked');
+  dom.window.close();
+}
+
 function testRedditLanding() {
   let redirected = null;
   const location = { href: 'https://www.reddit.com/r/a/?tl=pt-br&x=1', replace: value => { redirected = value; } };
@@ -315,6 +396,12 @@ function testRedditInSite() {
   assert.equal(link.href, 'https://www.reddit.com/r/a/');
   window.history.pushState({}, '', '/r/b/?tl=de&keep=1');
   assert.equal(window.location.href, 'https://www.reddit.com/r/b/?keep=1');
+  const external = window.document.createElement('a');
+  external.href = 'https://example.com/?tl=en';
+  external.addEventListener('click', e => e.preventDefault());
+  window.document.body.append(external);
+  external.click();
+  assert.equal(external.href, 'https://example.com/?tl=en');
   window.history.pushState({}, '', '/r/c/');
   assert.equal(window.location.href, 'https://www.reddit.com/r/c/');
 }
@@ -333,12 +420,12 @@ function testDebugIsOptIn() {
   assert.match(logs[0][0], /Original Language \d+\.\d+\.\d+/);
 }
 
-function userscriptRun(hostname, enableOptional = false) {
+function userscriptRun(hostname, enableOptional = false, disabled = null) {
   let source = read('original-language.user.js');
   if (enableOptional) source = source.replace('const ENABLE_OPTIONAL = false', 'const ENABLE_OPTIONAL = true');
   const window = { addEventListener() {} };
   const url = `https://${hostname}/search?q=x`;
-  vm.runInNewContext(source, { window, URL, location: { hostname, pathname: '/search', href: url, replace() {} },
+  vm.runInNewContext(source, { window, URL, localStorage: { getItem: key => key === 'agOriginalLanguageDisabled:' + disabled ? '1' : null }, location: { hostname, pathname: '/search', href: url, replace() {} },
     document: { readyState: 'complete', addEventListener() {}, querySelectorAll: () => [], querySelector: () => null },
     history: {}, addEventListener() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, MutationObserver: class { observe() {} } });
   return Object.keys(window).filter(key => key.startsWith('__ag')).sort();
@@ -351,11 +438,22 @@ function testUserscript() {
   assert.match(source, /@match\s+\*:\/\/\*\.translate\.goog\/\*/);
   assert.ok(source.includes(`@version      ${read('original-language-adguard.txt').match(/! Version: (.+)/)[1]}`));
   assert.deepEqual(userscriptRun('www.google.de'), ['__agOriginalGoogleSearchInstalled']);
+  assert.deepEqual(userscriptRun('www.google.de', false, 'google-search'), []);
+  assert.deepEqual(userscriptRun('www.youtube.com', false, 'youtube-audio'), ['__agOriginalTitlesInstalled']);
   assert.deepEqual(userscriptRun('www.reddit.com'), ['__agOriginalRedditInstalled']);
   assert.deepEqual(userscriptRun('example.com'), []);
   assert.deepEqual(userscriptRun('x.com'), [], 'Optional modules are off by default');
   assert.deepEqual(userscriptRun('x.com', true), ['__agSocialOriginalsInstalled']);
   assert.deepEqual(userscriptRun('www.youtube.com'), ['__agOriginalAudioInstalled', '__agOriginalTitlesInstalled']);
+}
+
+function testModularFilters() {
+  const main = read('original-language-adguard.txt').split('\n');
+  for (const file of ['google-search.txt', 'google-translate.txt', 'reddit.txt', 'youtube-titles.txt', 'youtube-audio.txt']) {
+    const rules = read(file).split('\n').filter(line => line && !line.startsWith('!'));
+    assert.ok(rules.length > 0);
+    for (const rule of rules) assert.ok(main.includes(rule), file + ' must reuse the main rule exactly');
+  }
 }
 
 async function main() {
@@ -369,14 +467,18 @@ async function main() {
   await testTitleRerenderAndReusedLink();
   await testAudioShorts();
   await testAudioGivesUp();
+  await testAudioNoPlayer();
+  await testAudioNavigationRace();
   testAudioSkipsStudio();
   await testDetails();
   await testSocialLongFeed();
   await testSocialNoNavigation();
+  await testSocialUnrelatedControls();
   testRedditLanding();
   testRedditInSite();
   testDebugIsOptIn();
   testUserscript();
+  testModularFilters();
   console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, debug, userscript');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

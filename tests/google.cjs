@@ -2,79 +2,6 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { read, mainRules, optionalRules, code } = require('./helpers.cjs');
 
-class Style {
-  constructor(display = '') { this.display = display; this.priority = ''; }
-  getPropertyValue(key) { return key === 'display' ? this.display : ''; }
-  getPropertyPriority(key) { return key === 'display' ? this.priority : ''; }
-  setProperty(key, value, priority = '') { if (key === 'display') { this.display = value; this.priority = priority; } }
-  removeProperty(key) { if (key === 'display') { this.display = ''; this.priority = ''; } }
-}
-class Elem {
-  constructor(kind, attrs = {}) {
-    this.kind = kind;
-    this.style = new Style(attrs.display || '');
-    this.hidden = Boolean(attrs.hidden);
-    this.href = attrs.href || '';
-    this.children = [];
-    this.parentElement = null;
-    this.classList = { contains: k => k === kind };
-  }
-  add(child) { child.parentElement = this; this.children.push(child); return child; }
-  querySelectorAll(selector) {
-    const all = [];
-    const collect = node => {
-      for (const child of node.children) { all.push(child); collect(child); }
-    };
-    collect(this);
-    if (selector === '.uIV6Ge' || selector === '.VwiC3b' || selector === '.Pa9Ggf' || selector === '.nlNnsd')
-      return all.filter(el => el.kind === selector.slice(1));
-    if (selector === 'a[href]') return all.filter(el => el.kind === 'a[href]');
-    if (selector.includes('a[href*=')) return all.filter(el => el.kind === 'a[href]' && el.href.includes('translate.google.com/'));
-    return [];
-  }
-  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
-  closest(selector) {
-    let current = this;
-    while (current) { if (selector.includes('.MjjYud') && current.kind === 'MjjYud') return current; current = current.parentElement; }
-    return null;
-  }
-}
-
-function fakeSearch({ originalExists }) {
-  const result = new Elem('MjjYud');
-  const parent = result.add(new Elem('parent'));
-  const translatedBlock = parent.add(new Elem('uIV6Ge'));
-  const translatedAnchor = translatedBlock.add(new Elem('a[href]', { href: 'https://translate.google.com/translate?u=https%3A%2F%2Fexample.net%2Fsource%3Fid%3D9&hl=pt' }));
-  const originalBlock = originalExists ? parent.add(new Elem('uIV6Ge', { display: 'none' })) : null;
-  if (originalBlock) originalBlock.add(new Elem('a[href]', { href: 'https://example.net/source?id=9' }));
-  const wrapper = result.add(new Elem('VwiC3b'));
-  const translatedSnippet = wrapper.add(new Elem('Pa9Ggf'));
-  const originalSnippet = wrapper.add(new Elem('Pa9Ggf', { display: 'none' }));
-  const bar = result.add(new Elem('nlNnsd'));
-  const doc = { readyState: 'complete', documentElement: {}, body: result,
-    querySelector: s => s === '#search' ? result : null,
-    querySelectorAll: s => result.querySelectorAll(s), addEventListener() {} };
-  const loc = { hostname: 'www.google.com.br', pathname: '/search', href: 'https://www.google.com.br/search?q=demo' };
-  const window = { addEventListener() {} };
-  const context = { document: doc, location: loc, URL, window, setTimeout() {}, MutationObserver: class { observe() {} } };
-  vm.runInNewContext(code.search(), context);
-  return { translatedBlock, translatedAnchor, originalBlock, translatedSnippet, originalSnippet, bar };
-}
-
-function testSearch() {
-  const yes = fakeSearch({ originalExists: true });
-  assert.equal(yes.translatedBlock.style.display, 'none');
-  assert.equal(yes.originalBlock.style.display, '');
-  assert.equal(yes.translatedSnippet.style.display, 'none');
-  assert.equal(yes.originalSnippet.style.display, '');
-  assert.equal(yes.bar.style.display, 'none');
-  assert.equal(yes.translatedAnchor.href, 'https://example.net/source?id=9');
-  const no = fakeSearch({ originalExists: false });
-  assert.equal(no.translatedBlock.style.display, '');
-  assert.equal(no.bar.style.display, '');
-  assert.equal(no.translatedAnchor.href, 'https://example.net/source?id=9');
-}
-
 function testProxy() {
   for (const [href, expected] of [
     ['https://translate.google.com/translate?hl=pt&u=https%3A%2F%2Fexample.com%2Fthing', 'https://example.com/thing'],
@@ -118,7 +45,7 @@ function main() {
   const optional = optionalRules();
   assert.equal(optional.length, 2);
   for (const rule of optional) new vm.Script(rule.split('#%#')[1]);
-  testSearch(); testProxy(); testOptionalSocial();
-  console.log('PASS: 7 compiled JS rules, Google original result restoration, safe proxy bypass, optional X auto-original, Reddit parameter');
+  testProxy(); testOptionalSocial();
+  console.log('PASS: 7 compiled JS rules, Google rule syntax, safe proxy bypass, optional X auto-original, Reddit parameter');
 }
 main();

@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = Path(__file__).parent
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 REPO = 'https://github.com/lucasvhol/adguard-original-language'
 RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
 
@@ -110,6 +110,34 @@ def optional_filter() -> str:
     ]) + '\n'
 
 
+def module_filters() -> dict[str, str]:
+    """Independent subscriptions; do not combine with the all-in-one list."""
+    modules = [
+        ('google-search.txt', 'Google Search', 'Restore verified organic search results; preserve AI features.', GOOGLE_DOMAINS, 'google-search.js'),
+        ('google-translate.txt', 'Google Translate', 'Bypass full-page translation proxies.', PROXIES, 'google-proxy.js'),
+        ('reddit.txt', 'Reddit', 'Remove Reddit translation URL parameters.', REDDIT, 'reddit-links.js'),
+        ('youtube-titles.txt', 'YouTube Titles', 'Prefer original video titles.', YOUTUBE_WWW, 'youtube-titles.js'),
+        ('youtube-audio.txt', 'YouTube Audio', 'Prefer original audio tracks.', YOUTUBE_ALL, 'youtube-audio.js'),
+    ]
+    outputs = {}
+    for filename, title, description, domains, source in modules:
+        rules = ['||reddit.com^$removeparam=tl'] if source == 'reddit-links.js' else []
+        rules.append(rule(domains, source))
+        outputs[filename] = '\n'.join([
+            f'! Title: Original Language — {title}',
+            f'! Description: {description}',
+            f'! Version: {VERSION}',
+            '! Expires: 3 days',
+            f'! Homepage: {REPO}',
+            f'! Subscription: {RAW}/{filename}',
+            '! Requires a TRUSTED AdGuard custom filter for JavaScript rules.',
+            '! Do not combine with the all-in-one filter.',
+            '!',
+            *rules,
+        ]) + '\n'
+    return outputs
+
+
 def userscript() -> str:
     modules = [
         (REDDIT, 'reddit-links.js', False),
@@ -141,10 +169,11 @@ def userscript() -> str:
         "  'use strict';",
         '  // Set to true for the experimental social and YouTube description features.',
         '  const ENABLE_OPTIONAL = false;',
+        '  const enabled = name => { try { return localStorage.getItem("agOriginalLanguageDisabled:" + name) !== "1"; } catch (_) { return true; } };',
         '  const on = domains => domains.some(domain => location.hostname === domain || location.hostname.endsWith(`.${domain}`));',
     ]
     for module_domains, filename, optional in modules:
-        condition = f'on({json.dumps(module_domains)})'
+        condition = f'on({json.dumps(module_domains)}) && enabled({json.dumps(filename.removesuffix(".js"))})'
         if optional:
             condition = f'ENABLE_OPTIONAL && {condition}'
         lines.append(f'  // {filename}')
@@ -158,6 +187,7 @@ def main() -> int:
         'original-language-adguard.txt': main_filter(),
         'optional-social-originals.txt': optional_filter(),
         'original-language.user.js': userscript(),
+        **module_filters(),
     }
     check = '--check' in sys.argv[1:]
     stale = []

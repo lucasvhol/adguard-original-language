@@ -52,7 +52,8 @@ async function testTitles() {
     href: 'https://www.youtube.com/watch?v=abcdefghijk' };
   const window = {};
   const context = { document, location, window, innerHeight: 900, URL,
-    setTimeout: f => { scheduled = f; return 1; },
+    AbortController, clearTimeout() {},
+    setTimeout: (f, ms) => { if (ms !== 10000) scheduled = f; return 1; },
     addEventListener: () => {}, MutationObserver: class { observe() {} },
     fetch: async () => { fetches++; return { ok: true, json: async () => ({title:'Original Title'}) }; },
   };

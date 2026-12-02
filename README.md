@@ -57,6 +57,20 @@ https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/origi
 
 That's it! AdGuard can now fetch updated filter versions from this repository.
 
+### Individual subscriptions (alternative to the main filter)
+
+If you prefer independent controls, disable the main subscription and add only the filters you want. Do not install the main filter alongside its individual components. The optional social/details list can still be used separately.
+
+| Feature | Subscription |
+|---|---|
+| Google Search | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-search.txt) |
+| Google Translate | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-translate.txt) |
+| Reddit | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
+| YouTube Titles | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
+| YouTube Audio | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
+
+Mark each subscription as Trusted. For example, disable only Google Search if an AI Overview regression occurs, while leaving Google Translate, Reddit, and YouTube active.
+
 ### Step 3 — Optional experimental features
 
 For "Show original" on X (Twitter), LinkedIn, Facebook, Instagram, and Threads, and for YouTube descriptions and channel names, you can install this experimental filter ([one-click](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foptional-social-originals.txt&title=Original%20Language%20Optional)):
@@ -77,11 +91,11 @@ The JavaScript rules only run in AdGuard. For uBlock Origin, Brave, or any other
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
 ```
 
-The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script (updates reset this). Do not use the userscript and the AdGuard filter together.
+The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script (updates reset this). Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-proxy`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
 
 ### Keeping a translated page
 
-Translated pages redirect to the original site, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice lasts until you close that tab, so links within the translated site keep working.
+Translated pages redirect to the original site, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice is stored for the current translated origin in that tab. For another translated origin, add the marker again.
 
 ## How it works
 
@@ -110,7 +124,7 @@ The filter does not translate content itself. Its purpose is to preserve the lan
 ## Known limitations
 
 - **YouTube:** Original titles and audio selection are experimental. Subtitles, thumbnails, chapters, and mobile-specific interfaces are not fully supported. Descriptions and channel names need the optional filter.
-- **Google Search:** Original titles and snippets can only be restored when Google's page contains the necessary information.
+- **Google Search:** Only verified organic result pairs are restored. AI Mode, known AI Overview containers, and unrelated links are left untouched. A translated title without an original counterpart opens the original URL on activation when confidently identified. Unrecognized layouts are left unchanged.
 - **Reddit:** The filter removes translation parameters from URLs but does not change Reddit account preferences.
 - **Social sites:** Optional restoration relies on visible interface controls and may be affected by website updates. It only recognizes a set list of "Show original" labels.
 - **Google Translate:** Translated pages redirect to the original site, including when translation was requested manually, unless you use [`#keep-translation`](#keeping-a-translated-page).
