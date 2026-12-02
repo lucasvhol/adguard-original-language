@@ -410,12 +410,12 @@ function testDebugIsOptIn() {
   assert.match(logs[0][0], /Original Language \d+\.\d+\.\d+/);
 }
 
-function userscriptRun(hostname, enableOptional = false) {
+function userscriptRun(hostname, enableOptional = false, disabled = null) {
   let source = read('original-language.user.js');
   if (enableOptional) source = source.replace('const ENABLE_OPTIONAL = false', 'const ENABLE_OPTIONAL = true');
   const window = { addEventListener() {} };
   const url = `https://${hostname}/search?q=x`;
-  vm.runInNewContext(source, { window, URL, location: { hostname, pathname: '/search', href: url, replace() {} },
+  vm.runInNewContext(source, { window, URL, localStorage: { getItem: key => key === 'agOriginalLanguageDisabled:' + disabled ? '1' : null }, location: { hostname, pathname: '/search', href: url, replace() {} },
     document: { readyState: 'complete', addEventListener() {}, querySelectorAll: () => [], querySelector: () => null },
     history: {}, addEventListener() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, MutationObserver: class { observe() {} } });
   return Object.keys(window).filter(key => key.startsWith('__ag')).sort();
@@ -428,11 +428,22 @@ function testUserscript() {
   assert.match(source, /@match\s+\*:\/\/\*\.translate\.goog\/\*/);
   assert.ok(source.includes(`@version      ${read('original-language-adguard.txt').match(/! Version: (.+)/)[1]}`));
   assert.deepEqual(userscriptRun('www.google.de'), ['__agOriginalGoogleSearchInstalled']);
+  assert.deepEqual(userscriptRun('www.google.de', false, 'google-search'), []);
+  assert.deepEqual(userscriptRun('www.youtube.com', false, 'youtube-audio'), ['__agOriginalTitlesInstalled']);
   assert.deepEqual(userscriptRun('www.reddit.com'), ['__agOriginalRedditInstalled']);
   assert.deepEqual(userscriptRun('example.com'), []);
   assert.deepEqual(userscriptRun('x.com'), [], 'Optional modules are off by default');
   assert.deepEqual(userscriptRun('x.com', true), ['__agSocialOriginalsInstalled']);
   assert.deepEqual(userscriptRun('www.youtube.com'), ['__agOriginalAudioInstalled', '__agOriginalTitlesInstalled']);
+}
+
+function testModularFilters() {
+  const main = read('original-language-adguard.txt').split('\n');
+  for (const file of ['google-search.txt', 'google-translate.txt', 'reddit.txt', 'youtube-titles.txt', 'youtube-audio.txt']) {
+    const rules = read(file).split('\n').filter(line => line && !line.startsWith('!'));
+    assert.ok(rules.length > 0);
+    for (const rule of rules) assert.ok(main.includes(rule), file + ' must reuse the main rule exactly');
+  }
 }
 
 async function main() {
@@ -456,6 +467,7 @@ async function main() {
   testRedditInSite();
   testDebugIsOptIn();
   testUserscript();
+  testModularFilters();
   console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, debug, userscript');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

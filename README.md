@@ -57,6 +57,20 @@ https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/origi
 
 That's it! AdGuard can now fetch updated filter versions from this repository.
 
+### Individual subscriptions (alternative to the main filter)
+
+If you prefer independent controls, disable the main subscription and add only the filters you want. Do not install the main filter alongside its individual components. The optional social/details list can still be used separately.
+
+| Feature | Subscription |
+|---|---|
+| Google Search | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-search.txt) |
+| Google Translate | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-translate.txt) |
+| Reddit | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
+| YouTube Titles | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
+| YouTube Audio | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
+
+Mark each subscription as Trusted. For example, disable only Google Search if an AI Overview regression occurs, while leaving Google Translate, Reddit, and YouTube active.
+
 ### Step 3 — Optional experimental features
 
 For "Show original" on X (Twitter), LinkedIn, Facebook, Instagram, and Threads, and for YouTube descriptions and channel names, you can install this experimental filter ([one-click](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foptional-social-originals.txt&title=Original%20Language%20Optional)):
@@ -77,7 +91,7 @@ The JavaScript rules only run in AdGuard. For uBlock Origin, Brave, or any other
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
 ```
 
-The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script (updates reset this). Do not use the userscript and the AdGuard filter together.
+The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script (updates reset this). Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-proxy`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
 
 ### Keeping a translated page
 
