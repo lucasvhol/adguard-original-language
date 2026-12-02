@@ -1,7 +1,7 @@
 /* Bypass Google's full-page translation proxies when they point at a safe web URL.
    This rule intentionally does not modify the Google Translate text editor.
    Add #keep-translation to a translated URL to stay on the translated page. The
-   choice is remembered for the tab so links inside that translated site keep working. */
+   choice is remembered for this translated origin in the current tab. */
 (() => {
   'use strict';
   /* @include lib/debug.js */

@@ -25,10 +25,16 @@
   let busy = false;
   let timer;
   let poll = null;
+  let pollStarted = 0;
+  let generation = 0;
+  let handledPlayer = null;
+  let retryRequested = false;
 
-  const startPolling = () => { if (poll === null) poll = setInterval(run, 1800); };
+  const startPolling = () => {
+    if (poll === null) { pollStarted = Date.now(); poll = setInterval(run, 1800); }
+  };
   const stopPolling = () => { if (poll !== null) { clearInterval(poll); poll = null; } };
-  const markHandled = (videoId) => { lastHandledVideoId = videoId; waitingVideoId = null; stopPolling(); };
+  const markHandled = (videoId, player) => { lastHandledVideoId = videoId; handledPlayer = player; waitingVideoId = null; stopPolling(); };
 
   const findPlayer = () => {
     const selectors = location.pathname?.startsWith('/shorts')
@@ -59,24 +65,37 @@
   };
 
   async function run() {
+    if (poll !== null && Date.now() - pollStarted >= giveUpAfterMs && (busy || !waitingVideoId)) stopPolling();
     if (busy) return;
     const player = findPlayer();
-    if (!player) return;
+    if (!player) {
+      if (poll !== null && Date.now() - pollStarted >= giveUpAfterMs) { waitingVideoId = null; stopPolling(); }
+      return;
+    }
+    const epoch = generation;
     busy = true;
     try {
       const response = await player.getPlayerResponse();
       const videoId = response?.videoDetails?.videoId;
-      if (!videoId || videoId === lastHandledVideoId) return;
+      if (epoch !== generation) return;
+      if (!videoId) {
+        if (poll !== null && Date.now() - pollStarted >= giveUpAfterMs) { waitingVideoId = null; stopPolling(); }
+        return;
+      }
+      if (videoId === lastHandledVideoId && player === handledPlayer) { stopPolling(); return; }
       if (videoId !== waitingVideoId) {
         waitingVideoId = videoId;
         waitingSince = Date.now();
         startPolling();
+        pollStarted = waitingSince;
       }
       const tracks = await player.getAvailableAudioTracks();
       const selected = await player.getAudioTrack();
+      if (epoch !== generation || findPlayer() !== player ||
+        (await player.getPlayerResponse())?.videoDetails?.videoId !== videoId || epoch !== generation || findPlayer() !== player) return;
       const original = Array.isArray(tracks) && selected ? tracks.find(isOriginal) : null;
       if (!original) {
-        if (Date.now() - waitingSince >= giveUpAfterMs) markHandled(videoId);
+        if (Date.now() - waitingSince >= giveUpAfterMs) markHandled(videoId, player);
         return;
       }
       if (selected.id !== original.id) {
@@ -84,10 +103,13 @@
         agDebug('youtube-audio: switched to original track', videoId);
       }
       // Set at most once per video to avoid overriding later manual changes.
-      markHandled(videoId);
+      if (epoch === generation) markHandled(videoId, player);
     } catch (_) {
-      // YouTube's internal player API is undocumented; retry on navigation.
-    } finally { busy = false; }
+      if (poll !== null && Date.now() - pollStarted >= giveUpAfterMs) stopPolling();
+    } finally {
+      busy = false;
+      if (retryRequested) { retryRequested = false; schedule(); }
+    }
   }
 
   const schedule = () => {
@@ -95,8 +117,10 @@
     timer = setTimeout(() => { timer = null; run(); }, 350);
   };
   document.addEventListener('yt-navigate-finish', () => {
-    lastHandledVideoId = null;
+    generation++;
     waitingVideoId = null;
+    if (busy) retryRequested = true;
+    stopPolling();
     startPolling();
     schedule();
   });

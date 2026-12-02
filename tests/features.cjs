@@ -269,6 +269,42 @@ async function testAudioGivesUp() {
   assert.equal(early.cleared, 0, 'Tracks that load late still get a chance');
 }
 
+async function testAudioNoPlayer() {
+  let tick, cleared = 0, now = 0;
+  const ctx = { window: {}, location: { hostname: 'www.youtube.com', pathname: '/' },
+    document: { querySelector: () => null, addEventListener() {}, documentElement: {} },
+    Date: { now: () => now }, MutationObserver: class { observe() {} }, setTimeout: () => 1,
+    setInterval: fn => { tick = fn; return 1; }, clearInterval: () => { cleared++; } };
+  vm.runInNewContext(code.audio(), ctx);
+  await tick();
+  now = 16000;
+  await tick();
+  assert.equal(cleared, 1, 'Polling must end even when a player never appears');
+}
+
+async function testAudioNavigationRace() {
+  let tick, navigate, resolveTracks, switched = 0;
+  let video = 'abcdefghijk';
+  const original = { id: 'o', display: { name: 'Original' } };
+  const dubbed = { id: 'd', display: { name: 'Português' } };
+  const player = { getPlayerResponse: () => ({ videoDetails: { videoId: video } }),
+    getAvailableAudioTracks: () => new Promise(resolve => { resolveTracks = resolve; }),
+    getAudioTrack: () => dubbed, setAudioTrack: () => { switched++; } };
+  const ctx = { window: {}, location: { hostname: 'www.youtube.com', pathname: '/watch' },
+    document: { querySelector: () => player, documentElement: {},
+      addEventListener: (event, fn) => { if (event === 'yt-navigate-finish') navigate = fn; } },
+    MutationObserver: class { observe() {} }, setTimeout: () => 1,
+    setInterval: fn => { tick = fn; return 1; }, clearInterval() {}, atob };
+  vm.runInNewContext(code.audio(), ctx);
+  const pending = tick();
+  await sleep(0);
+  video = 'zzzzzzzzzzz';
+  navigate();
+  resolveTracks([dubbed, original]);
+  await pending;
+  assert.equal(switched, 0, 'Stale audio response must not change the next video');
+}
+
 function testAudioSkipsStudio() {
   const window = {};
   vm.runInNewContext(code.audio(), { window, location: { hostname: 'studio.youtube.com' } });
@@ -410,6 +446,8 @@ async function main() {
   await testTitleRerenderAndReusedLink();
   await testAudioShorts();
   await testAudioGivesUp();
+  await testAudioNoPlayer();
+  await testAudioNavigationRace();
   testAudioSkipsStudio();
   await testDetails();
   await testSocialLongFeed();

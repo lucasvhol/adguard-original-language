@@ -56,6 +56,10 @@
   };
   let inFlight = 0;
   let timer;
+  let pumpTimer;
+  const recentRequests = [];
+  const requestWindowMs = 60000;
+  const requestsPerWindow = 30;
 
   const getId = (href) => {
     try {
@@ -111,20 +115,31 @@
     const count = (failures.get(id)?.count || 0) + 1;
     if (count >= maxRetries) { remember(id, null); failures.delete(id); return; }
     const delay = 5000 * 2 ** count;
+    failures.delete(id);
     failures.set(id, { count, retryAt: Date.now() + delay });
+    if (failures.size > maxCachedTitles) failures.delete(failures.keys().next().value);
     setTimeout(schedule, delay);
   };
 
   const pump = () => {
+    if (document.hidden) return;
+    while (recentRequests.length && Date.now() - recentRequests[0] >= requestWindowMs) recentRequests.shift();
     while (inFlight < 2 && queue.length) {
+      if (recentRequests.length >= requestsPerWindow) {
+        if (!pumpTimer) pumpTimer = setTimeout(() => { pumpTimer = null; pump(); }, Math.max(1, requestWindowMs - (Date.now() - recentRequests[0])));
+        return;
+      }
       const id = queue.shift();
+      recentRequests.push(Date.now());
       inFlight++;
       const url = '/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&format=json';
-      fetch(url, { credentials: 'same-origin' })
+      const controller = new AbortController();
+      const deadline = setTimeout(() => controller.abort(), 10000);
+      fetch(url, { credentials: 'same-origin', signal: controller.signal })
         .then(response => {
           if (response.ok) return response.json();
           // 401/403/404 are final for this video; rate limits and 5xx are temporary.
-          if ([401, 403, 404].includes(response.status)) { remember(id, null); return null; }
+          if ([401, 403, 404].includes(response.status)) { remember(id, null); failures.delete(id); return null; }
           fail(id);
           return null;
         })
@@ -133,7 +148,7 @@
           if (typeof data.title === 'string' && data.title.trim()) { remember(id, data.title.trim()); failures.delete(id); schedule(); } else remember(id, null);
         })
         .catch(() => fail(id))
-        .finally(() => { queued.delete(id); inFlight--; pump(); });
+        .finally(() => { clearTimeout(deadline); queued.delete(id); inFlight--; pump(); });
     }
   };
   const request = (id) => {
@@ -180,8 +195,11 @@
     }
   };
   const schedule = () => { if (timer) return; timer = setTimeout(() => { timer = null; scan(); }, 200); };
-  document.addEventListener('yt-navigate-finish', schedule);
-  document.addEventListener('visibilitychange', schedule);
+  document.addEventListener('yt-navigate-finish', () => {
+    for (const id of queue.splice(0)) queued.delete(id);
+    schedule();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pump(); schedule(); } });
   // Only title-related changes schedule scans. Ignore our own text edits.
   const observedTitles = [linkSelector, cardSelector, pageTitleSelector, miniplayerSelector].join(',');
   const titleHosts = [
@@ -197,6 +215,7 @@
       return lastWritten.get(text) !== text.nodeValue &&
         Boolean(text.parentElement?.closest?.(observedTitles));
     }
+    if (mutation.type === 'attributes') return Boolean(mutation.target.matches?.(linkSelector + ',' + cardSelector));
     if (mutation.type !== 'childList' || !mutation.addedNodes.length) return false;
     if (mutation.target.nodeType === 1 &&
         mutation.target.closest?.(observedTitles)) return true;
@@ -209,7 +228,7 @@
     new MutationObserver(mutations => {
       if (mutations.some(titleMutation)) schedule();
     }).observe(document.documentElement, {
-      childList: true, characterData: true, subtree: true,
+      childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['href'],
     });
   }
   addEventListener('scroll', schedule, { passive: true });
