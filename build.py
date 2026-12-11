@@ -44,6 +44,7 @@ GOOGLE_AI_SELECTORS = [
 ]
 
 REDDIT = ['reddit.com']
+LEARN = ['learn.microsoft.com']
 PROXIES = ['translate.google.com', 'translate.goog']
 YOUTUBE_WWW = ['www.youtube.com']
 YOUTUBE_ALL = ['youtube.com', 'youtube-nocookie.com']
@@ -114,6 +115,9 @@ def main_filter(no_ai: bool = False) -> str:
         '! Google Translate — bypass full-page proxies unless #keep-translation is present; leave the translation editor untouched.',
         rule(PROXIES, 'google-proxy.js'),
         '!',
+        '! Microsoft Learn — leave machine-translated docs for the original English page unless #keep-translation is present.',
+        rule(LEARN, 'microsoft-learn.js'),
+        '!',
         '! YouTube — original title and audio, experimental.',
         rule(YOUTUBE_WWW, 'youtube-titles.js'),
         rule(YOUTUBE_ALL, 'youtube-audio.js'),
@@ -140,6 +144,7 @@ def module_filters() -> dict[str, str]:
     modules = [
         ('google-search.txt', 'Google Search', 'Restore verified organic search results; preserve AI features.', GOOGLE_DOMAINS, 'google-search.js'),
         ('google-translate.txt', 'Google Translate', 'Bypass full-page translation proxies.', PROXIES, 'google-proxy.js'),
+        ('microsoft-learn.txt', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs.', LEARN, 'microsoft-learn.js'),
         ('reddit.txt', 'Reddit', 'Remove Reddit translation URL parameters.', REDDIT, 'reddit-links.js'),
         ('youtube-titles.txt', 'YouTube Titles', 'Prefer original video titles.', YOUTUBE_WWW, 'youtube-titles.js'),
         ('youtube-audio.txt', 'YouTube Audio', 'Prefer original audio tracks.', YOUTUBE_ALL, 'youtube-audio.js'),
@@ -180,6 +185,7 @@ def userscript() -> str:
         (REDDIT, 'reddit-links.js', False),
         (GOOGLE_DOMAINS, 'google-search.js', False),
         (PROXIES, 'google-proxy.js', False),
+        (LEARN, 'microsoft-learn.js', False),
         (YOUTUBE_WWW, 'youtube-titles.js', False),
         (YOUTUBE_ALL, 'youtube-audio.js', False),
         (SOCIAL, 'social-originals.js', True),

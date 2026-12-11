@@ -465,6 +465,28 @@ function testRedditLoopGuard() {
   assert.equal(redirects, 1, 'A tl that comes back immediately must not cause a reload loop');
 }
 
+function testMicrosoftLearn() {
+  const run = (url, type, store = new Map()) => {
+    let redirected = null;
+    const u = new URL(url);
+    const meta = type === null ? null : { content: type };
+    vm.runInNewContext(code.learn(), { window: {}, URL,
+      location: { hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash, origin: u.origin, replace: v => { redirected = v; } },
+      document: { readyState: 'complete', querySelector: s => s === 'meta[name="ms.translationtype"]' ? meta : null, addEventListener() {} },
+      sessionStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } });
+    return redirected;
+  };
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/storage/blobs/intro?tabs=a#x', 'MT'),
+    'https://learn.microsoft.com/en-us/azure/storage/blobs/intro?tabs=a#x');
+  assert.equal(run('https://learn.microsoft.com/zh-hant/dotnet/', 'MT'), 'https://learn.microsoft.com/en-us/dotnet/');
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/', 'HT'), null, 'Human translations stay');
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/', null), null, 'Unmarked pages stay');
+  assert.equal(run('https://learn.microsoft.com/en-us/azure/', 'MT'), null);
+  const store = new Map();
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/#keep-translation', 'MT', store), null);
+  assert.equal(run('https://learn.microsoft.com/pt-br/other/', 'MT', store), null, 'The choice is kept in the tab');
+}
+
 function testDebugIsOptIn() {
   const logs = [];
   const run = storage => {
@@ -561,10 +583,11 @@ async function main() {
   testRedditLanding();
   testRedditInSite();
   testRedditLoopGuard();
+  testMicrosoftLearn();
   testDebugIsOptIn();
   testUserscript();
   testModularFilters();
   testNoAiVariant();
-  console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, debug, userscript');
+  console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, Microsoft Learn, debug, userscript');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

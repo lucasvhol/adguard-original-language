@@ -17,6 +17,7 @@ No additional browser extension is needed beyond a compatible AdGuard installati
 | **YouTube** | Attempts to restore original video titles (feeds, Shorts, player, end screen, miniplayer) and automatically select original audio tracks, including on Shorts. |
 | **Reddit** | Removes translation parameters from Reddit links, including while browsing inside the site. |
 | **Google Translate** | Redirects translated pages, including `*.translate.goog` addresses, to the original website. |
+| **Microsoft Learn** | Opens the original English page instead of a machine-translated one. Human-translated pages are left alone. |
 | **YouTube details** | Optionally restores video descriptions and channel names. |
 | **X, LinkedIn, Facebook, Instagram, Threads** | Optionally clicks "Show original" on translated posts. |
 
@@ -69,6 +70,7 @@ If you prefer independent controls, disable the main subscription and add only t
 |---|---|
 | Google Search | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-search.txt) |
 | Google Translate | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-translate.txt) |
+| Microsoft Learn | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/microsoft-learn.txt) |
 | Reddit | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
 | YouTube Titles | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
 | YouTube Audio | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
@@ -98,11 +100,11 @@ The JavaScript rules only run in AdGuard. For uBlock Origin, Brave, or any other
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
 ```
 
-The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script. To hide Google AI Overviews and AI Mode, change `BLOCK_GOOGLE_AI` to `true`. Updates reset both. Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-no-ai`, `google-proxy`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
+The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script. To hide Google AI Overviews and AI Mode, change `BLOCK_GOOGLE_AI` to `true`. Updates reset both. Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-no-ai`, `google-proxy`, `microsoft-learn`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
 
 ### Keeping a translated page
 
-Translated pages redirect to the original site, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice is stored for the current translated origin in that tab. For another translated origin, add the marker again.
+Translated pages (Google Translate proxies and machine-translated Microsoft Learn docs) redirect to the original, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice is stored for the current translated origin in that tab. For another translated origin, add the marker again.
 
 ## How it works
 
@@ -135,6 +137,8 @@ The filter does not translate content itself. Its purpose is to preserve the lan
 - **Reddit:** The filter removes translation parameters from URLs but does not change Reddit account preferences.
 - **Social sites:** Optional restoration relies on visible interface controls and may be affected by website updates. It only recognizes a set list of "Show original" labels.
 - **Google Translate:** Translated pages redirect to the original site, including when translation was requested manually, unless you use [`#keep-translation`](#keeping-a-translated-page).
+- **Microsoft Learn:** Only pages that Learn marks as machine-translated (`ms.translationtype` = `MT`) are redirected to `en-us`. Use [`#keep-translation`](#keeping-a-translated-page) to read the translation.
+- **Google Maps:** Desktop Maps already shows reviews in their original language with a "Show translation" button, so no rule is needed. Auto-translated reviews in the Maps mobile app can't be changed by a browser filter.
 - **Browser translation:** Chrome's built-in translation feature must be configured separately through `chrome://settings/languages`.
 
 For more complete YouTube translation controls, consider [YouTube Anti Translate](https://github.com/zpix1/yt-anti-translate).
