@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = Path(__file__).parent
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 REPO = 'https://github.com/lucasvhol/adguard-original-language'
 RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
 

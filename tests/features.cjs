@@ -57,6 +57,7 @@ async function testSearchGoo() {
     pair('mismatch', 'https://other.org/a') +
     '<div data-hveid="ai"><div id="m-x-content"></div>' + pair('ai') + '</div>' +
     '<div role="dialog">' + pair('dialog') + '</div>' +
+    '<div data-async-type="folsrch">' + pair('folsrch') + '</div>' +
     '<div class="MjjYud"><div class="uIV6Ge"><a id="fallback" href="' + proxy + '"><h3>only translated</h3></a></div></div>' +
     '</div></div><a id="lone" href="' + proxy + '">citation</a>', 'https://www.google.de/search?q=demo');
   const { document } = dom.window;
@@ -68,7 +69,7 @@ async function testSearchGoo() {
   assert.equal(document.querySelector('#organic .Pa9Ggf').style.display, 'none');
   assert.equal(document.querySelectorAll('#organic .Pa9Ggf')[1].hidden, false);
   assert.equal(document.querySelector('#organic button').style.display, '');
-  for (const id of ['mismatch', 'ai', 'dialog']) {
+  for (const id of ['mismatch', 'ai', 'dialog', 'folsrch']) {
     assert.equal(blocks(id)[0].style.display, '', id);
     assert.equal(blocks(id)[1].style.display, 'none', id);
     assert.equal(blocks(id)[0].querySelector('a').href, proxy, id);
@@ -227,6 +228,17 @@ async function testTitlesExtras() {
   assert.equal(document.title, '(3) Original abcdefghijk - YouTube', 'Unread count prefix is kept');
   assert.equal(document.querySelector('.ytp-title-link').textContent, 'Original abcdefghijk');
   assert.equal(document.querySelector('.ytp-videowall-still-info-title').textContent, 'Original zzzzzzzzzzz');
+}
+
+async function testShortsShelfTitle() {
+  const dom = page(`<ytm-shorts-lockup-view-model><h3><a class="shortsLockupViewModelHostOutsideMetadataEndpoint" href="/shorts/shortsid000"><span class="ytAttributedStringHost">traduzido</span></a></h3></ytm-shorts-lockup-view-model>`, 'https://www.youtube.com/');
+  dom.window.fetch = oembed([]);
+  dom.window.eval(code.titles());
+  await sleep(500);
+  const span = dom.window.document.querySelector('.ytAttributedStringHost');
+  assert.equal(span.textContent, 'Original shortsid000', 'Shorts shelf titles are restored');
+  assert.ok(span.isConnected, 'The attributed string element is kept');
+  dom.window.close();
 }
 
 async function audioRun({ tracks, selector = '#movie_player', pathname = '/watch', advance = 0 }) {
@@ -406,6 +418,18 @@ function testRedditInSite() {
   assert.equal(window.location.href, 'https://www.reddit.com/r/c/');
 }
 
+function testRedditLoopGuard() {
+  const store = new Map();
+  const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  let redirects = 0;
+  const run = () => vm.runInNewContext(code.reddit(), { window: {}, URL, JSON, Date, sessionStorage,
+    location: { href: 'https://www.reddit.com/r/a/?tl=pt-br', replace: () => { redirects++; } },
+    document: { addEventListener() {} }, history: { pushState() {}, replaceState() {} } });
+  run();
+  run(); // Reddit sent tl back right after our redirect.
+  assert.equal(redirects, 1, 'A tl that comes back immediately must not cause a reload loop');
+}
+
 function testDebugIsOptIn() {
   const logs = [];
   const run = storage => {
@@ -463,6 +487,7 @@ async function main() {
   await testLongFeed();
   await testFetchRetry();
   await testTitlesExtras();
+  await testShortsShelfTitle();
   await testTitleStructurePreserved();
   await testTitleRerenderAndReusedLink();
   await testAudioShorts();
@@ -476,6 +501,7 @@ async function main() {
   await testSocialUnrelatedControls();
   testRedditLanding();
   testRedditInSite();
+  testRedditLoopGuard();
   testDebugIsOptIn();
   testUserscript();
   testModularFilters();

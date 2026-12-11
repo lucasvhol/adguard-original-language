@@ -21,6 +21,9 @@
     'ytd-playlist-panel-video-renderer a#video-title',
     'yt-lockup-view-model a.yt-lockup-metadata-view-model__title',
     'yt-lockup-view-model a.ytLockupMetadataViewModelTitle',
+    'yt-lockup-view-model a.yt-lockup-metadata-view-model-wiz__title',
+    // Shorts shelves on Home, Search and channel pages.
+    'a.shortsLockupViewModelHostOutsideMetadataEndpoint',
     'a.ytp-title-link',
   ].join(',');
   // Player end-screen links, which hold the title in a child element.
@@ -87,7 +90,7 @@
   const putTitle = (el, title) => {
     if (!el.isConnected || typeof title !== 'string' || !title.trim()) return;
     const node = el.matches('a')
-      ? (el.querySelector('yt-formatted-string, .yt-core-attributed-string') || el)
+      ? (el.querySelector('yt-formatted-string, .yt-core-attributed-string, .ytAttributedStringHost') || el)
       : el;
     const current = node.textContent?.trim();
     if (!current || current === title) return;
@@ -207,7 +210,7 @@
     'ytd-compact-video-renderer', 'ytd-playlist-video-renderer',
     'ytd-playlist-panel-video-renderer', 'yt-lockup-view-model',
     'ytd-watch-metadata', 'yt-shorts-video-title-view-model',
-    'ytd-miniplayer-info-bar', '.ytp-title',
+    'ytd-miniplayer-info-bar', '.ytp-title', 'ytm-shorts-lockup-view-model',
   ].join(',');
   const titleMutation = mutation => {
     if (mutation.type === 'characterData') {

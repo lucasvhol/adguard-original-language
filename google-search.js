@@ -16,7 +16,11 @@
 
   const roots = '#search, #rso';
   const cards = '.MjjYud, [data-dsrp]';
-  const protectedSelectors = '#m-x-content, [data-attrid*="ai_overview"], [data-attrid*="ai-overview"], [role="dialog"], [role="complementary"], #rhs, #kp-wp-tab-overview';
+  // AI Overview containers. folsrch is the async AI Overview block that AdGuard's
+  // Other annoyances filter also targets.
+  const protectedSelectors = '#m-x-content, [data-attrid*="ai_overview"], [data-attrid*="ai-overview"], ' +
+    '[id^="folsrch"], [data-async-type="folsrch"], ' +
+    '[role="dialog"], [role="complementary"], #rhs, #kp-wp-tab-overview';
   const protectedNode = el => {
     if (!el || el.closest(protectedSelectors)) return true;
     return Boolean(el.closest('[data-hveid]')?.querySelector('#m-x-content'));
