@@ -102,6 +102,41 @@ async function testSearchGoo() {
   ai.window.close();
 }
 
+// Layout seen live on google.com.br in Dec 2026: both versions in the card, both
+// title links to the original page, and a "Translated by Google · See original" toggle pair.
+async function testSearchToggle() {
+  const card = (id, label = 'Traduzido pelo Google · ', href2 = 'https://example.com/a') =>
+    `<div class="MjjYud" id="${id}"><span><a href="https://example.com/a"><h3>traduzido</h3></a></span>` +
+    `<span style="display:none"><a href="${href2}"><h3>original</h3></a></span>` +
+    `<div class="t"><div class="on"><span>${label}</span><span jsaction="x" role="button">Ver original (English)</span></div>` +
+    `<div class="off" style="display:none"><span>${label}</span><span jsaction="x" role="button">Mostrar tradução</span></div></div></div>`;
+  const dom = page('<div id="search"><div id="rso">' + card('ok') + card('nolabel', 'Patrocinado · ') +
+    card('mismatch', 'Traduzido pelo Google · ', 'https://other.org/') +
+    '<div data-async-type="folsrch">' + card('ai') + '</div></div></div>', 'https://www.google.com.br/search?q=demo');
+  const { document } = dom.window;
+  const clicks = {};
+  for (const button of document.querySelectorAll('[role="button"]')) {
+    button.addEventListener('click', () => {
+      const id = button.closest('.MjjYud').id;
+      clicks[id] = (clicks[id] || 0) + 1;
+      const box = button.closest('.t');
+      box.querySelector('.on').style.display = 'none';
+      box.querySelector('.off').style.display = '';
+    });
+  }
+  dom.window.eval(code.search());
+  await sleep(300);
+  assert.deepEqual(clicks, { ok: 1 }, 'Only a verified organic translated card is toggled');
+  // The user switches back to the translation: do not undo their choice.
+  const box = document.querySelector('#ok .t');
+  box.querySelector('.on').style.display = '';
+  box.querySelector('.off').style.display = 'none';
+  document.querySelector('#rso').append(document.createElement('div'));
+  await sleep(300);
+  assert.deepEqual(clicks, { ok: 1 });
+  dom.window.close();
+}
+
 function titlesPage(count, url = 'https://www.youtube.com/') {
   const rows = Array.from({ length: count }, (_, i) => {
     const id = `vid${String(i).padStart(8, '0')}`;
@@ -471,6 +506,29 @@ function testUserscript() {
   assert.deepEqual(userscriptRun('www.youtube.com'), ['__agOriginalAudioInstalled', '__agOriginalTitlesInstalled']);
 }
 
+function testNoAiVariant() {
+  const rules = file => read(file).split('\n').filter(line => line && !line.startsWith('!'));
+  const withAi = rules('original-language-adguard.txt');
+  const noAi = rules('original-language-no-ai-adguard.txt');
+  const aiOnly = rules('google-no-ai.txt');
+  assert.ok(aiOnly.length > 0 && aiOnly.every(rule => rule.includes('##') && !rule.includes('#%#')), 'AI rules are cosmetic only');
+  assert.deepEqual(noAi, [...withAi, ...aiOnly], 'No-AI variant is the main filter plus the AI rules');
+  assert.ok(!withAi.some(rule => rule.includes('folsrch') && rule.includes('##')), 'Main filter keeps Google AI visible');
+  // The selectors must hide the AI Overview wrapper and AI Mode links, and nothing organic.
+  const dom = page('<div id="wrap" jscontroller="a"><div jscontroller="b"><div><div data-async-type="folsrch">AI</div></div></div></div>' +
+    '<div role="listitem" id="aimode"><a href="/search?q=x&udm=50">AI Mode</a></div>' +
+    '<div role="listitem" id="images"><a href="/search?q=x&udm=2">Images</a></div>' +
+    '<div id="rso"><div class="MjjYud" data-hveid="x"><a href="https://example.com/"><h3>organic</h3></a></div></div>', 'https://www.google.com/search?q=x');
+  const selectors = aiOnly.map(rule => rule.split('##')[1]);
+  const hidden = new Set(selectors.flatMap(sel => [...dom.window.document.querySelectorAll(sel)]));
+  const { document } = dom.window;
+  assert.ok(hidden.has(document.querySelector('#wrap')));
+  assert.ok(hidden.has(document.querySelector('#aimode')));
+  assert.ok(!hidden.has(document.querySelector('#images')));
+  assert.ok(![...hidden].some(el => el.closest('#rso')), 'Organic results are never hidden');
+  dom.window.close();
+}
+
 function testModularFilters() {
   const main = read('original-language-adguard.txt').split('\n');
   for (const file of ['google-search.txt', 'google-translate.txt', 'reddit.txt', 'youtube-titles.txt', 'youtube-audio.txt']) {
@@ -484,6 +542,7 @@ async function main() {
   testGooDecoding();
   testKeepTranslation();
   await testSearchGoo();
+  await testSearchToggle();
   await testLongFeed();
   await testFetchRetry();
   await testTitlesExtras();
@@ -505,6 +564,7 @@ async function main() {
   testDebugIsOptIn();
   testUserscript();
   testModularFilters();
+  testNoAiVariant();
   console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, debug, userscript');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

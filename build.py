@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = Path(__file__).parent
-VERSION = '0.4.1'
+VERSION = '0.5.0'
 REPO = 'https://github.com/lucasvhol/adguard-original-language'
 RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
 
@@ -30,6 +30,18 @@ nu pl pn ps pt ro rs ru rw sc se sh si sk sm sn so sr st td tg tl tm tn to tt
 vu ws
 '''.split()
 GOOGLE_DOMAINS = [f'www.google.{tld}' for tld in GOOGLE_TLDS]
+
+# Google AI Overview and AI Mode entry points, hidden only by the "no AI" variant.
+# Verified on google.com.br in Dec 2026. folsrch is the async AI Overview block;
+# its wrapper also holds the "AI Overview" heading. Selectors avoid Google's
+# obfuscated class names where possible.
+GOOGLE_AI_SELECTORS = [
+    'div[jscontroller]:has(> div[jscontroller] > div > [data-async-type="folsrch"])',
+    '[data-async-type="folsrch"]',
+    '#m-x-content',
+    'a[href*="udm=50"]',
+    '[role="listitem"]:has(a[href*="udm=50"]):not(:has(a:not([href*="udm=50"])))',
+]
 
 REDDIT = ['reddit.com']
 PROXIES = ['translate.google.com', 'translate.goog']
@@ -67,14 +79,26 @@ def match_patterns(domains: list[str]) -> list[str]:
     return [f'*://{d}/*' if d.startswith('www.') else f'*://*.{d}/*' for d in domains]
 
 
-def main_filter() -> str:
+def no_ai_rules() -> list[str]:
+    return [f"{','.join(GOOGLE_DOMAINS)}##{selector}" for selector in GOOGLE_AI_SELECTORS]
+
+
+def main_filter(no_ai: bool = False) -> str:
+    filename = 'original-language-no-ai-adguard.txt' if no_ai else 'original-language-adguard.txt'
+    title = 'Google (no AI), Reddit & YouTube' if no_ai else 'Google, Reddit & YouTube'
+    ai_note = ' Hides Google AI Overviews and AI Mode buttons.' if no_ai else ' Google AI Overviews and AI Mode are left untouched.'
+    ai_section = [
+        '!',
+        '! Google AI — hide AI Overviews and AI Mode entry points (cosmetic only).',
+        *no_ai_rules(),
+    ] if no_ai else []
     return '\n'.join([
-        '! Title: Original Language — Google, Reddit & YouTube',
-        '! Description: Prefer original Google results, bypass translated pages, strip Reddit tl, restore YouTube titles/audio (best effort).',
+        f'! Title: Original Language — {title}',
+        '! Description: Prefer original Google results, bypass translated pages, strip Reddit tl, restore YouTube titles/audio (best effort).' + ai_note,
         f'! Version: {VERSION}',
         '! Expires: 3 days',
         f'! Homepage: {REPO}',
-        f'! Subscription: {RAW}/original-language-adguard.txt',
+        f'! Subscription: {RAW}/{filename}',
         '! Source: https://greasyfork.org/en/scripts/570066-google-search-no-auto-translate (MIT, adapted)',
         '! Source: https://github.com/zpix1/yt-anti-translate (MIT core, adapted)',
         '! Requires a TRUSTED AdGuard custom filter and browser User Scripts permission for JavaScript rules.',
@@ -93,6 +117,7 @@ def main_filter() -> str:
         '! YouTube — original title and audio, experimental.',
         rule(YOUTUBE_WWW, 'youtube-titles.js'),
         rule(YOUTUBE_ALL, 'youtube-audio.js'),
+        *ai_section,
     ]) + '\n'
 
 
@@ -135,6 +160,18 @@ def module_filters() -> dict[str, str]:
             '!',
             *rules,
         ]) + '\n'
+    outputs['google-no-ai.txt'] = '\n'.join([
+        '! Title: Original Language — Hide Google AI',
+        '! Description: Hide Google AI Overviews and AI Mode entry points. Cosmetic rules only.',
+        f'! Version: {VERSION}',
+        '! Expires: 3 days',
+        f'! Homepage: {REPO}',
+        f'! Subscription: {RAW}/google-no-ai.txt',
+        '! Can be combined with the main filter or the individual subscriptions.',
+        '! Already included in original-language-no-ai-adguard.txt.',
+        '!',
+        *no_ai_rules(),
+    ]) + '\n'
     return outputs
 
 
@@ -169,6 +206,8 @@ def userscript() -> str:
         "  'use strict';",
         '  // Set to true for the experimental social and YouTube description features.',
         '  const ENABLE_OPTIONAL = false;',
+        '  // Set to true to hide Google AI Overviews and AI Mode buttons.',
+        '  const BLOCK_GOOGLE_AI = false;',
         '  const enabled = name => { try { return localStorage.getItem("agOriginalLanguageDisabled:" + name) !== "1"; } catch (_) { return true; } };',
         '  const on = domains => domains.some(domain => location.hostname === domain || location.hostname.endsWith(`.${domain}`));',
     ]
@@ -178,6 +217,11 @@ def userscript() -> str:
             condition = f'ENABLE_OPTIONAL && {condition}'
         lines.append(f'  // {filename}')
         lines.append(f'  if ({condition}) {{ {compile_code(filename)} }}')
+    css = ',\n'.join(GOOGLE_AI_SELECTORS) + ' { display: none !important; }'
+    lines.append('  // Google AI (BLOCK_GOOGLE_AI)')
+    lines.append(f'  if (BLOCK_GOOGLE_AI && on({json.dumps(GOOGLE_DOMAINS)}) && enabled("google-no-ai")) {{ '
+                 f'const style = document.createElement("style"); style.textContent = {json.dumps(css)}; '
+                 '(document.head || document.documentElement).append(style); }')
     lines.append('})();')
     return '\n'.join(lines) + '\n'
 
@@ -185,6 +229,7 @@ def userscript() -> str:
 def main() -> int:
     outputs = {
         'original-language-adguard.txt': main_filter(),
+        'original-language-no-ai-adguard.txt': main_filter(no_ai=True),
         'optional-social-originals.txt': optional_filter(),
         'original-language.user.js': userscript(),
         **module_filters(),

@@ -13,6 +13,7 @@ No additional browser extension is needed beyond a compatible AdGuard installati
 | Website | What the filter does |
 |---|---|
 | **Google Search** | Restores original search result titles and descriptions when available, on all Google country domains. |
+| **Google AI (optional variant)** | Hides AI Overviews and AI Mode buttons. Only in the "no AI" variant or the separate Hide Google AI list. |
 | **YouTube** | Attempts to restore original video titles (feeds, Shorts, player, end screen, miniplayer) and automatically select original audio tracks, including on Shorts. |
 | **Reddit** | Removes translation parameters from Reddit links, including while browsing inside the site. |
 | **Google Translate** | Redirects translated pages, including `*.translate.goog` addresses, to the original website. |
@@ -46,11 +47,14 @@ For other browsers, refer to [AdGuard's user scripts documentation](https://adgu
 3. Select **Add custom filter**.
 4. Paste the following subscription URL:
 
-**Main filter — Recommended**
+**Main filter — Recommended.** Choose **one** of the two versions:
 
-```text
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-adguard.txt
-```
+| Version | Google AI Overviews and AI Mode | Subscription URL |
+|---|---|---|
+| Standard | Left as Google shows them | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-adguard.txt` |
+| No AI | Hidden | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-no-ai-adguard.txt` |
+
+Both versions have the same translation features. The No AI version adds cosmetic rules that hide AI Overviews and the AI Mode tab and buttons. Hiding AI is a bonus, not a translation fix, so it is kept separate.
 
 5. Add the filter and enable the **Trusted** option to allow its JavaScript rules.
 6. Save your changes and reload any affected websites.
@@ -68,6 +72,9 @@ If you prefer independent controls, disable the main subscription and add only t
 | Reddit | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
 | YouTube Titles | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
 | YouTube Audio | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
+| Hide Google AI | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-no-ai.txt) |
+
+Hide Google AI contains only cosmetic rules, so it does not need Trusted. It can be added on top of the Standard main filter or any individual subscriptions. Do not add it alongside the No AI main filter, which already includes it. AdGuard's own **Other annoyances** filter also hides AI Overviews, so with that enabled you may not need it.
 
 Mark each subscription as Trusted. For example, disable only Google Search if an AI Overview regression occurs, while leaving Google Translate, Reddit, and YouTube active.
 
@@ -91,7 +98,7 @@ The JavaScript rules only run in AdGuard. For uBlock Origin, Brave, or any other
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
 ```
 
-The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script (updates reset this). Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-proxy`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
+The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script. To hide Google AI Overviews and AI Mode, change `BLOCK_GOOGLE_AI` to `true`. Updates reset both. Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-no-ai`, `google-proxy`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
 
 ### Keeping a translated page
 
@@ -124,7 +131,7 @@ The filter does not translate content itself. Its purpose is to preserve the lan
 ## Known limitations
 
 - **YouTube:** Original titles and audio selection are experimental. Subtitles, thumbnails, chapters, and mobile-specific interfaces are not fully supported. Descriptions and channel names need the optional filter.
-- **Google Search:** Only verified organic result pairs are restored. AI Mode, known AI Overview containers, and unrelated links are left untouched. A translated title without an original counterpart opens the original URL on activation when confidently identified. Unrecognized layouts are left unchanged.
+- **Google Search:** On the current layout, the filter clicks Google's own "See original" control once per translated organic result. "Show translation" still works if you want it back. Only verified organic result pairs are restored. AI Mode, known AI Overview containers, and unrelated links are left untouched. A translated title without an original counterpart opens the original URL on activation when confidently identified. Unrecognized layouts are left unchanged.
 - **Reddit:** The filter removes translation parameters from URLs but does not change Reddit account preferences.
 - **Social sites:** Optional restoration relies on visible interface controls and may be affected by website updates. It only recognizes a set list of "Show original" labels.
 - **Google Translate:** Translated pages redirect to the original site, including when translation was requested manually, unless you use [`#keep-translation`](#keeping-a-translated-page).

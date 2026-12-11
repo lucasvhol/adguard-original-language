@@ -39,6 +39,33 @@
     } catch (_) { return null; }
   };
 
+  // Current layout (verified Dec 2026): both versions are rendered in the card,
+  // both title links already point at the original page, and Google shows a
+  // "Translated by Google · See original" toggle pair. Clicking Google's own
+  // toggle switches title and snippet together and keeps "Show translation" usable.
+  const shown = el => {
+    if (typeof el.checkVisibility === 'function') return el.checkVisibility();
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      if (node.hidden || getComputedStyle(node).display === 'none') return false;
+    }
+    return true;
+  };
+  const toggledCards = new WeakSet();
+  const showOriginal = card => {
+    if (toggledCards.has(card)) return true; // Once per card, so the user can switch back.
+    const toggles = Array.from(card.querySelectorAll('span[jsaction][role="button"]')).filter(el =>
+      el.closest(cards) === card && !protectedNode(el) &&
+      (el.previousElementSibling?.textContent || '').includes('Google'));
+    if (toggles.length !== 2) return false;
+    if (!shown(toggles[0]) || shown(toggles[1])) return false;
+    const titles = Array.from(card.querySelectorAll('a[href]')).filter(a => a.querySelector('h3'));
+    if (titles.length !== 2 || titles[0].href !== titles[1].href || !directUrl(titles[0].href)) return false;
+    toggledCards.add(card);
+    toggles[0].click();
+    agDebug('google-search: clicked see original');
+    return true;
+  };
+
   // Restore only our own changes when a result disappears or is reused.
   const applied = new Map();
   const snapshot = el => ({ display: el.style.getPropertyValue('display'),
@@ -81,6 +108,7 @@
     let count = 0;
     for (const card of document.querySelectorAll('#search .MjjYud, #search [data-dsrp], #rso .MjjYud, #rso [data-dsrp]')) {
       if (!eligible(card)) continue;
+      if (showOriginal(card)) { count++; continue; }
       const parents = new Set(Array.from(card.querySelectorAll('.uIV6Ge'))
         .filter(block => block.closest(cards) === card && !protectedNode(block))
         .map(block => block.parentElement));
