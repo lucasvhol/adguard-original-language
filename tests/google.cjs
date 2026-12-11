@@ -37,7 +37,7 @@ function testOptionalSocial() {
 function main() {
   const compiled = read('original-language-adguard.txt');
   const rules = mainRules();
-  assert.equal(rules.length, 5);
+  assert.equal(rules.length, 6);
   assert.ok(compiled.includes('||reddit.com^$removeparam=tl'));
   assert.ok(compiled.includes('www.google.com.br'));
   assert.ok(!compiled.includes('$urlskip='), 'uBlock-only rule must not be included');
@@ -46,6 +46,6 @@ function main() {
   assert.equal(optional.length, 2);
   for (const rule of optional) new vm.Script(rule.split('#%#')[1]);
   testProxy(); testOptionalSocial();
-  console.log('PASS: 7 compiled JS rules, Google rule syntax, safe proxy bypass, optional X auto-original, Reddit parameter');
+  console.log('PASS: 8 compiled JS rules, Google rule syntax, safe proxy bypass, optional X auto-original, Reddit parameter');
 }
 main();

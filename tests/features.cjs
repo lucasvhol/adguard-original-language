@@ -57,6 +57,7 @@ async function testSearchGoo() {
     pair('mismatch', 'https://other.org/a') +
     '<div data-hveid="ai"><div id="m-x-content"></div>' + pair('ai') + '</div>' +
     '<div role="dialog">' + pair('dialog') + '</div>' +
+    '<div data-async-type="folsrch">' + pair('folsrch') + '</div>' +
     '<div class="MjjYud"><div class="uIV6Ge"><a id="fallback" href="' + proxy + '"><h3>only translated</h3></a></div></div>' +
     '</div></div><a id="lone" href="' + proxy + '">citation</a>', 'https://www.google.de/search?q=demo');
   const { document } = dom.window;
@@ -68,7 +69,7 @@ async function testSearchGoo() {
   assert.equal(document.querySelector('#organic .Pa9Ggf').style.display, 'none');
   assert.equal(document.querySelectorAll('#organic .Pa9Ggf')[1].hidden, false);
   assert.equal(document.querySelector('#organic button').style.display, '');
-  for (const id of ['mismatch', 'ai', 'dialog']) {
+  for (const id of ['mismatch', 'ai', 'dialog', 'folsrch']) {
     assert.equal(blocks(id)[0].style.display, '', id);
     assert.equal(blocks(id)[1].style.display, 'none', id);
     assert.equal(blocks(id)[0].querySelector('a').href, proxy, id);
@@ -99,6 +100,41 @@ async function testSearchGoo() {
   assert.equal(ai.window.document.querySelector('.uIV6Ge').style.display, '');
   assert.equal(ai.window.__agOriginalGoogleSearchInstalled, undefined);
   ai.window.close();
+}
+
+// Layout seen live on google.com.br in Dec 2026: both versions in the card, both
+// title links to the original page, and a "Translated by Google · See original" toggle pair.
+async function testSearchToggle() {
+  const card = (id, label = 'Traduzido pelo Google · ', href2 = 'https://example.com/a') =>
+    `<div class="MjjYud" id="${id}"><span><a href="https://example.com/a"><h3>traduzido</h3></a></span>` +
+    `<span style="display:none"><a href="${href2}"><h3>original</h3></a></span>` +
+    `<div class="t"><div class="on"><span>${label}</span><span jsaction="x" role="button">Ver original (English)</span></div>` +
+    `<div class="off" style="display:none"><span>${label}</span><span jsaction="x" role="button">Mostrar tradução</span></div></div></div>`;
+  const dom = page('<div id="search"><div id="rso">' + card('ok') + card('nolabel', 'Patrocinado · ') +
+    card('mismatch', 'Traduzido pelo Google · ', 'https://other.org/') +
+    '<div data-async-type="folsrch">' + card('ai') + '</div></div></div>', 'https://www.google.com.br/search?q=demo');
+  const { document } = dom.window;
+  const clicks = {};
+  for (const button of document.querySelectorAll('[role="button"]')) {
+    button.addEventListener('click', () => {
+      const id = button.closest('.MjjYud').id;
+      clicks[id] = (clicks[id] || 0) + 1;
+      const box = button.closest('.t');
+      box.querySelector('.on').style.display = 'none';
+      box.querySelector('.off').style.display = '';
+    });
+  }
+  dom.window.eval(code.search());
+  await sleep(300);
+  assert.deepEqual(clicks, { ok: 1 }, 'Only a verified organic translated card is toggled');
+  // The user switches back to the translation: do not undo their choice.
+  const box = document.querySelector('#ok .t');
+  box.querySelector('.on').style.display = '';
+  box.querySelector('.off').style.display = 'none';
+  document.querySelector('#rso').append(document.createElement('div'));
+  await sleep(300);
+  assert.deepEqual(clicks, { ok: 1 });
+  dom.window.close();
 }
 
 function titlesPage(count, url = 'https://www.youtube.com/') {
@@ -227,6 +263,17 @@ async function testTitlesExtras() {
   assert.equal(document.title, '(3) Original abcdefghijk - YouTube', 'Unread count prefix is kept');
   assert.equal(document.querySelector('.ytp-title-link').textContent, 'Original abcdefghijk');
   assert.equal(document.querySelector('.ytp-videowall-still-info-title').textContent, 'Original zzzzzzzzzzz');
+}
+
+async function testShortsShelfTitle() {
+  const dom = page(`<ytm-shorts-lockup-view-model><h3><a class="shortsLockupViewModelHostOutsideMetadataEndpoint" href="/shorts/shortsid000"><span class="ytAttributedStringHost">traduzido</span></a></h3></ytm-shorts-lockup-view-model>`, 'https://www.youtube.com/');
+  dom.window.fetch = oembed([]);
+  dom.window.eval(code.titles());
+  await sleep(500);
+  const span = dom.window.document.querySelector('.ytAttributedStringHost');
+  assert.equal(span.textContent, 'Original shortsid000', 'Shorts shelf titles are restored');
+  assert.ok(span.isConnected, 'The attributed string element is kept');
+  dom.window.close();
 }
 
 async function audioRun({ tracks, selector = '#movie_player', pathname = '/watch', advance = 0 }) {
@@ -406,6 +453,40 @@ function testRedditInSite() {
   assert.equal(window.location.href, 'https://www.reddit.com/r/c/');
 }
 
+function testRedditLoopGuard() {
+  const store = new Map();
+  const sessionStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  let redirects = 0;
+  const run = () => vm.runInNewContext(code.reddit(), { window: {}, URL, JSON, Date, sessionStorage,
+    location: { href: 'https://www.reddit.com/r/a/?tl=pt-br', replace: () => { redirects++; } },
+    document: { addEventListener() {} }, history: { pushState() {}, replaceState() {} } });
+  run();
+  run(); // Reddit sent tl back right after our redirect.
+  assert.equal(redirects, 1, 'A tl that comes back immediately must not cause a reload loop');
+}
+
+function testMicrosoftLearn() {
+  const run = (url, type, store = new Map()) => {
+    let redirected = null;
+    const u = new URL(url);
+    const meta = type === null ? null : { content: type };
+    vm.runInNewContext(code.learn(), { window: {}, URL,
+      location: { hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash, origin: u.origin, replace: v => { redirected = v; } },
+      document: { readyState: 'complete', querySelector: s => s === 'meta[name="ms.translationtype"]' ? meta : null, addEventListener() {} },
+      sessionStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } });
+    return redirected;
+  };
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/storage/blobs/intro?tabs=a#x', 'MT'),
+    'https://learn.microsoft.com/en-us/azure/storage/blobs/intro?tabs=a#x');
+  assert.equal(run('https://learn.microsoft.com/zh-hant/dotnet/', 'MT'), 'https://learn.microsoft.com/en-us/dotnet/');
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/', 'HT'), null, 'Human translations stay');
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/', null), null, 'Unmarked pages stay');
+  assert.equal(run('https://learn.microsoft.com/en-us/azure/', 'MT'), null);
+  const store = new Map();
+  assert.equal(run('https://learn.microsoft.com/pt-br/azure/#keep-translation', 'MT', store), null);
+  assert.equal(run('https://learn.microsoft.com/pt-br/other/', 'MT', store), null, 'The choice is kept in the tab');
+}
+
 function testDebugIsOptIn() {
   const logs = [];
   const run = storage => {
@@ -447,6 +528,29 @@ function testUserscript() {
   assert.deepEqual(userscriptRun('www.youtube.com'), ['__agOriginalAudioInstalled', '__agOriginalTitlesInstalled']);
 }
 
+function testNoAiVariant() {
+  const rules = file => read(file).split('\n').filter(line => line && !line.startsWith('!'));
+  const withAi = rules('original-language-adguard.txt');
+  const noAi = rules('original-language-no-ai-adguard.txt');
+  const aiOnly = rules('google-no-ai.txt');
+  assert.ok(aiOnly.length > 0 && aiOnly.every(rule => rule.includes('##') && !rule.includes('#%#')), 'AI rules are cosmetic only');
+  assert.deepEqual(noAi, [...withAi, ...aiOnly], 'No-AI variant is the main filter plus the AI rules');
+  assert.ok(!withAi.some(rule => rule.includes('folsrch') && rule.includes('##')), 'Main filter keeps Google AI visible');
+  // The selectors must hide the AI Overview wrapper and AI Mode links, and nothing organic.
+  const dom = page('<div id="wrap" jscontroller="a"><div jscontroller="b"><div><div data-async-type="folsrch">AI</div></div></div></div>' +
+    '<div role="listitem" id="aimode"><a href="/search?q=x&udm=50">AI Mode</a></div>' +
+    '<div role="listitem" id="images"><a href="/search?q=x&udm=2">Images</a></div>' +
+    '<div id="rso"><div class="MjjYud" data-hveid="x"><a href="https://example.com/"><h3>organic</h3></a></div></div>', 'https://www.google.com/search?q=x');
+  const selectors = aiOnly.map(rule => rule.split('##')[1]);
+  const hidden = new Set(selectors.flatMap(sel => [...dom.window.document.querySelectorAll(sel)]));
+  const { document } = dom.window;
+  assert.ok(hidden.has(document.querySelector('#wrap')));
+  assert.ok(hidden.has(document.querySelector('#aimode')));
+  assert.ok(!hidden.has(document.querySelector('#images')));
+  assert.ok(![...hidden].some(el => el.closest('#rso')), 'Organic results are never hidden');
+  dom.window.close();
+}
+
 function testModularFilters() {
   const main = read('original-language-adguard.txt').split('\n');
   for (const file of ['google-search.txt', 'google-translate.txt', 'reddit.txt', 'youtube-titles.txt', 'youtube-audio.txt']) {
@@ -460,9 +564,11 @@ async function main() {
   testGooDecoding();
   testKeepTranslation();
   await testSearchGoo();
+  await testSearchToggle();
   await testLongFeed();
   await testFetchRetry();
   await testTitlesExtras();
+  await testShortsShelfTitle();
   await testTitleStructurePreserved();
   await testTitleRerenderAndReusedLink();
   await testAudioShorts();
@@ -476,9 +582,12 @@ async function main() {
   await testSocialUnrelatedControls();
   testRedditLanding();
   testRedditInSite();
+  testRedditLoopGuard();
+  testMicrosoftLearn();
   testDebugIsOptIn();
   testUserscript();
   testModularFilters();
-  console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, debug, userscript');
+  testNoAiVariant();
+  console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, Microsoft Learn, debug, userscript');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

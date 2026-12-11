@@ -16,12 +16,13 @@ function compiled(marker) {
 
 const code = {
   search: () => compiled('__agOriginalGoogleSearchInstalled'),
-  proxy: () => compiled('agKeepTranslation'),
+  proxy: () => compiled('google-proxy: leaving translated page'),
   titles: () => compiled('__agOriginalTitlesInstalled'),
   audio: () => compiled('__agOriginalAudioInstalled'),
   details: () => compiled('__agOriginalDetailsInstalled'),
   social: () => compiled('__agSocialOriginalsInstalled'),
   reddit: () => compiled('__agOriginalRedditInstalled'),
+  learn: () => compiled('__agOriginalLearnInstalled'),
 };
 
 module.exports = { read, mainRules, optionalRules, code };

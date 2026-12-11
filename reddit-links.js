@@ -19,8 +19,19 @@
   };
 
   // Already rendered in translation, so this needs a real navigation.
+  // Guard against a redirect loop if Reddit ever re-adds tl on the server side.
   const current = clean(location.href);
-  if (current) { agDebug('reddit: reloading without tl'); location.replace(current); return; }
+  if (current) {
+    const guardKey = 'agOriginalRedditRedirect';
+    let looping = false;
+    try {
+      const last = JSON.parse(sessionStorage.getItem(guardKey) || 'null');
+      looping = Boolean(last && last.url === current && Date.now() - last.at < 10000);
+      sessionStorage.setItem(guardKey, JSON.stringify({ url: current, at: Date.now() }));
+    } catch (_) { /* Storage can be blocked. */ }
+    if (!looping) { agDebug('reddit: reloading without tl'); location.replace(current); return; }
+    agDebug('reddit: tl came back after a reload, leaving the page as is');
+  }
 
   // Capture phase: runs before Reddit's own router reads the link.
   const fixLink = event => {
