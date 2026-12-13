@@ -26,7 +26,10 @@
     return location.origin + '/en-us' + (match[2] || '/') + location.search + location.hash;
   };
 
+  let done = false;
   const run = () => {
+    if (done) return;
+    done = true;
     if (keepsTranslation()) { agDebug('microsoft-learn: translation kept'); return; }
     const target = originalUrl();
     if (!target) return;
@@ -34,6 +37,15 @@
     location.replace(target);
   };
   // The meta tag is in <head>, so it is there by DOMContentLoaded at the latest.
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
-  else run();
+  // The marker is in <head>: decide once it is there, or once <body> starts, so
+  // a machine-translated page is left before its body is downloaded and painted.
+  const meta = 'meta[name="ms.translationtype"]';
+  if (document.readyState !== 'loading' || document.body || document.querySelector(meta)) run();
+  else {
+    const observer = new MutationObserver(() => {
+      if (document.body || document.querySelector(meta)) { observer.disconnect(); run(); }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('DOMContentLoaded', () => { observer.disconnect(); run(); }, { once: true });
+  }
 })();
