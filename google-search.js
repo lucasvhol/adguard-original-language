@@ -77,25 +77,49 @@
   //     Done once per query per tab: deleting the operator keeps it deleted.
   const redditToken = '-inurl:?tl=';
   const isReddit = host => host === 'reddit.com' || host.endsWith('.reddit.com');
+  // Google sometimes wraps result links in /url?q=<target>.
+  const target = href => {
+    const url = new URL(href, location.href);
+    if (!/^www\.google\./.test(url.hostname) || url.pathname !== '/url') return url;
+    return new URL(url.searchParams.get('q') || url.searchParams.get('url') || '');
+  };
   const translatedReddit = href => {
     try {
-      let url = new URL(href, location.href);
-      if (/^www\.google\./.test(url.hostname) && url.pathname === '/url') {
-        url = new URL(url.searchParams.get('q') || url.searchParams.get('url') || '');
-      }
+      const url = target(href);
       if (!['http:', 'https:'].includes(url.protocol) || !isReddit(url.hostname) || !url.searchParams.has('tl')) return null;
       url.searchParams.delete('tl');
       return url.href;
     } catch (_) { return null; }
   };
+  // Google can also link the plain thread URL while showing the translated
+  // title (seen on google.com.br, Dec 2026). Reddit's URL slug is built from
+  // the original title, so a title that shares few words with its own slug is
+  // a translation. Short slugs (e.g. non-Latin titles) give no signal.
+  const words = text => text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(word => word.length >= 3);
+  const translatedTitle = link => {
+    try {
+      const url = target(link.href);
+      const slug = isReddit(url.hostname) && url.pathname.match(/^\/r\/[^/]+\/comments\/[a-z0-9]+\/([^/]+)/i);
+      if (!slug) return false;
+      const slugWords = new Set(words(decodeURIComponent(slug[1]).replace(/_/g, ' ')));
+      const title = ((link.querySelector('h3') || link.closest('h3'))?.textContent || '').trim();
+      const cut = /(?:\.\.\.|…)$/.test(title);
+      const titleWords = words(title.replace(/(?:\.\.\.|…)$/, ''));
+      if (cut) titleWords.pop(); // The last word may be cut off.
+      const unique = new Set(titleWords);
+      if (slugWords.size < 3 || unique.size < 3) return false;
+      const shared = [...unique].filter(word => slugWords.has(word)).length;
+      return shared / Math.min(slugWords.size, unique.size) < 0.6;
+    } catch (_) { return false; }
+  };
   const fixRedditLinks = card => {
     let found = false;
-    for (const link of card.querySelectorAll('a[href*="tl"]')) {
+    for (const link of card.querySelectorAll('a[href*="reddit.com"]')) {
       if (protectedNode(link)) continue;
       const original = translatedReddit(link.href);
-      if (!original) continue;
-      found = true;
-      link.href = original;
+      if (original) { found = true; link.href = original; }
+      if ((link.querySelector('h3') || link.closest('h3')) && translatedTitle(link)) found = true;
     }
     return found;
   };
