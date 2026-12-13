@@ -1,6 +1,6 @@
 ! Title: Original Language — Hide Google AI
 ! Description: Hide Google AI Overviews and AI Mode entry points. Cosmetic rules only.
-! Version: 0.5.2
+! Version: 0.5.3
 ! Expires: 3 days
 ! Homepage: https://github.com/lucasvhol/adguard-original-language
 ! Subscription: https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-no-ai.txt

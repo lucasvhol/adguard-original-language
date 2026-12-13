@@ -154,6 +154,10 @@ Check that AdGuard is enabled, that the custom filter is marked as Trusted, and 
 
 YouTube frequently changes its interface. Some translation features may require the dedicated YouTube Anti Translate extension.
 
+**YouTube briefly shows a translated title before the original**
+
+YouTube's servers send titles already translated, so the original has to be looked up (one oEmbed request per video) after the page renders. It is not a browser cache problem. To keep the translation from flashing, a title the filter has not seen yet stays invisible for up to one second while its original loads. Originals are remembered for seven days in `localStorage` on youtube.com, so reloads and repeat visits show them before the first paint. Run `localStorage.removeItem('agOriginalTitles')` on youtube.com to clear that memory.
+
 **A website behaves unexpectedly**
 
 Temporarily disable the Original Language filter and reload the page. If the issue disappears, the filter may be interfering with the website.

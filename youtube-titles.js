@@ -44,25 +44,97 @@
   const miniplayerSelector = 'ytd-miniplayer-info-bar .ytdMiniplayerInfoBarTitle';
 
   const maxRetries = 3;
-  const cache = new Map();
+  const cache = new Map(); // id -> original title, or null when there is none to restore.
   const failures = new Map();
   const queued = new Set();
   const queue = [];
   const parsedLinks = new WeakMap();
   const lastWritten = new WeakMap();
-  const maxCachedTitles = 500;
-  const remember = (id, title) => {
-    // Bound memory on long browsing sessions.
-    cache.delete(id);
-    cache.set(id, title);
-    if (cache.size > maxCachedTitles) cache.delete(cache.keys().next().value);
-  };
+  const maxCachedTitles = 2000;
   let inFlight = 0;
   let timer;
   let pumpTimer;
   const recentRequests = [];
   const requestWindowMs = 60000;
-  const requestsPerWindow = 30;
+  const requestsPerWindow = 60;
+  const maxInFlight = 4;
+
+  // Titles persist in localStorage (this origin only), so reloads, new tabs and
+  // repeat visits render the original before the first paint instead of waiting
+  // one oEmbed round-trip per video. Temporary failures are never stored.
+  const storageKey = 'agOriginalTitles';
+  const titleTtlMs = 7 * 86400000;
+  const missingTtlMs = 86400000;
+  const stored = new Map(); // id -> [title or null, savedAt]
+  const validEntry = (id, entry, now) => /^[a-zA-Z0-9_-]{11}$/.test(id) && Array.isArray(entry) &&
+    (entry[0] === null || typeof entry[0] === 'string') && typeof entry[1] === 'number' &&
+    entry[1] <= now && now - entry[1] < (entry[0] === null ? missingTtlMs : titleTtlMs);
+  const readStore = () => {
+    try {
+      const data = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      return data && typeof data === 'object' ? data : {};
+    } catch (_) { return {}; } // Storage can be blocked or hold foreign data.
+  };
+  const load = () => {
+    const now = Date.now();
+    const entries = Object.entries(readStore()).filter(([id, entry]) => validEntry(id, entry, now))
+      .sort((a, b) => a[1][1] - b[1][1]).slice(-maxCachedTitles);
+    for (const [id, entry] of entries) { stored.set(id, entry); cache.set(id, entry[0]); }
+  };
+  let saveTimer = null;
+  const save = () => {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    if (!stored.size) return;
+    // Merge with what other tabs saved meanwhile, newest entries win.
+    const now = Date.now();
+    const merged = new Map(Object.entries(readStore()).filter(([id, entry]) => validEntry(id, entry, now)));
+    for (const [id, entry] of stored) if (!merged.has(id) || merged.get(id)[1] <= entry[1]) merged.set(id, entry);
+    const kept = [...merged].sort((a, b) => a[1][1] - b[1][1]).slice(-maxCachedTitles);
+    try { localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(kept))); } catch (_) { /* Quota or blocked storage. */ }
+  };
+  const remember = (id, title, persist = true) => {
+    // Bound memory on long browsing sessions.
+    cache.delete(id);
+    cache.set(id, title);
+    if (cache.size > maxCachedTitles) cache.delete(cache.keys().next().value);
+    if (!persist) return;
+    stored.delete(id);
+    stored.set(id, [title, Date.now()]);
+    if (stored.size > maxCachedTitles) stored.delete(stored.keys().next().value);
+    if (!saveTimer) saveTimer = setTimeout(save, 2000);
+  };
+  load();
+
+  // Until a title is known, keep its text invisible (layout is kept) for a short
+  // while, so the translation is not painted first and then swapped. Titles that
+  // have no original, fail, or take too long are revealed unchanged.
+  const pendingAttr = 'data-ag-original-pending';
+  const maxPendingMs = 1000;
+  const pendingSince = new Map(); // element -> time it was hidden
+  const pendingFor = new WeakMap(); // element -> id it was hidden for, hidden at most once per id
+  let revealTimer = null;
+  const reveal = el => {
+    if (!pendingSince.delete(el)) return;
+    el.removeAttribute(pendingAttr);
+  };
+  const revealExpired = () => {
+    revealTimer = null;
+    const now = Date.now();
+    for (const [el, since] of pendingSince) if (!el.isConnected || now - since >= maxPendingMs) reveal(el);
+    if (pendingSince.size) revealTimer = setTimeout(revealExpired, 100);
+  };
+  const hideUntilKnown = (el, id) => {
+    if (pendingFor.get(el) === id || pendingSince.has(el) || typeof el.setAttribute !== 'function') return;
+    pendingFor.set(el, id);
+    pendingSince.set(el, Date.now());
+    el.setAttribute(pendingAttr, '');
+    if (!revealTimer) revealTimer = setTimeout(revealExpired, 100);
+  };
+  if (typeof document.createElement === 'function') {
+    const style = document.createElement('style');
+    style.textContent = `[${pendingAttr}]{visibility:hidden!important}`;
+    (document.head || document.documentElement)?.append?.(style);
+  }
 
   const getId = (href) => {
     try {
@@ -116,7 +188,7 @@
 
   const fail = (id) => {
     const count = (failures.get(id)?.count || 0) + 1;
-    if (count >= maxRetries) { remember(id, null); failures.delete(id); return; }
+    if (count >= maxRetries) { remember(id, null, false); failures.delete(id); return; }
     const delay = 5000 * 2 ** count;
     failures.delete(id);
     failures.set(id, { count, retryAt: Date.now() + delay });
@@ -127,7 +199,7 @@
   const pump = () => {
     if (document.hidden) return;
     while (recentRequests.length && Date.now() - recentRequests[0] >= requestWindowMs) recentRequests.shift();
-    while (inFlight < 2 && queue.length) {
+    while (inFlight < maxInFlight && queue.length) {
       if (recentRequests.length >= requestsPerWindow) {
         if (!pumpTimer) pumpTimer = setTimeout(() => { pumpTimer = null; pump(); }, Math.max(1, requestWindowMs - (Date.now() - recentRequests[0])));
         return;
@@ -148,7 +220,9 @@
         })
         .then(data => {
           if (!data) return;
-          if (typeof data.title === 'string' && data.title.trim()) { remember(id, data.title.trim()); failures.delete(id); schedule(); } else remember(id, null);
+          if (typeof data.title === 'string' && data.title.trim()) remember(id, data.title.trim()); else remember(id, null);
+          failures.delete(id);
+          schedule();
         })
         .catch(() => fail(id))
         .finally(() => { clearTimeout(deadline); queued.delete(id); inFlight--; pump(); });
@@ -163,12 +237,19 @@
     pump();
   };
 
-  // Known titles apply anywhere on the page; only unknown ones near the viewport are fetched.
-  const apply = (el, id, target) => {
-    if (!id) return;
+  // Applies what is already known, without layout reads, so it can run inside the
+  // MutationObserver callback, before the browser paints the translated text.
+  const applyKnown = (id, target) => {
+    if (!id) return false;
+    if (!cache.has(id)) { hideUntilKnown(target, id); return false; }
     const title = cache.get(id);
     if (typeof title === 'string') putTitle(target, title);
-    else if (!cache.has(id) && nearViewport(el)) request(id);
+    reveal(target);
+    return true;
+  };
+  // Known titles apply anywhere on the page; only unknown ones near the viewport are fetched.
+  const apply = (el, id, target) => {
+    if (!applyKnown(id, target) && id && nearViewport(el)) request(id);
   };
 
   const scan = () => {
@@ -176,9 +257,9 @@
     const pageId = getId(location.href);
     if (pageId) {
       request(pageId);
+      for (const el of document.querySelectorAll(pageTitleSelector)) applyKnown(pageId, el);
       const title = cache.get(pageId);
       if (typeof title === 'string') {
-        for (const el of document.querySelectorAll(pageTitleSelector)) putTitle(el, title);
         // The document title is browser tab text, not part of the video metadata.
         const suffix = ' - YouTube';
         const unread = /^\(\d+\+?\) /.exec(document.title)?.[0] || '';
@@ -197,12 +278,16 @@
       if (id) { request(id); apply(mini, id, mini); }
     }
   };
-  const schedule = () => { if (timer) return; timer = setTimeout(() => { timer = null; scan(); }, 200); };
+  const schedule = () => { if (timer) return; timer = setTimeout(() => { timer = null; scan(); }, 100); };
   document.addEventListener('yt-navigate-finish', () => {
     for (const id of queue.splice(0)) queued.delete(id);
     schedule();
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { pump(); schedule(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) save();
+    else { pump(); schedule(); }
+  });
+  addEventListener('pagehide', save);
   // Only title-related changes schedule scans. Ignore our own text edits.
   const observedTitles = [linkSelector, cardSelector, pageTitleSelector, miniplayerSelector].join(',');
   const titleHosts = [
@@ -227,9 +312,40 @@
       (node.matches?.(observedTitles) || node.matches?.(titleHosts) ||
         Boolean(node.querySelector?.(observedTitles))));
   };
+  // Synchronous pass over only the changed title subtrees.
+  const within = (root, selector) => {
+    const found = root.matches?.(selector) ? [root] : [];
+    return root.querySelectorAll ? found.concat(Array.from(root.querySelectorAll(selector))) : found;
+  };
+  const applyKnownIn = root => {
+    for (const el of within(root, linkSelector)) applyKnown(idOfLink(el), el);
+    const card = root.closest?.(cardSelector);
+    for (const el of card ? [card] : within(root, cardSelector)) {
+      const target = el.querySelector(cardTitleSelector);
+      if (target) applyKnown(idOfLink(el), target);
+    }
+    const pageId = getId(location.href);
+    if (pageId) for (const el of within(root, pageTitleSelector)) applyKnown(pageId, el);
+  };
+  const changedRoots = mutations => {
+    const roots = new Set();
+    for (const mutation of mutations) {
+      if (!titleMutation(mutation)) continue;
+      const target = mutation.type === 'characterData' ? mutation.target.parentElement : mutation.target;
+      const owner = target?.closest?.(observedTitles);
+      if (owner) roots.add(owner);
+      else if (mutation.type === 'childList') {
+        for (const node of mutation.addedNodes) if (node.nodeType === 1) roots.add(node);
+      } else if (target) roots.add(target);
+    }
+    return roots;
+  };
   if (document.documentElement) {
     new MutationObserver(mutations => {
-      if (mutations.some(titleMutation)) schedule();
+      const roots = changedRoots(mutations);
+      if (!roots.size) return;
+      for (const root of roots) applyKnownIn(root);
+      schedule();
     }).observe(document.documentElement, {
       childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['href'],
     });
