@@ -147,8 +147,8 @@ async function testSearchReddit() {
     `<div class="MjjYud" id="other"><a href="https://example.com/?tl=pt-br"><h3>t</h3></a></div>` +
     `<div data-async-type="folsrch"><div class="MjjYud" id="ai"><a href="${thread}?tl=pt-br">cite</a></div></div>` +
     '</div></div>';
-  const run = async (q, storage) => {
-    const dom = page(html, 'https://www.google.com.br/search?q=' + encodeURIComponent(q) + '&start=10');
+  const run = async (q, storage, body = html) => {
+    const dom = page(body, 'https://www.google.com.br/search?q=' + encodeURIComponent(q) + '&start=10');
     if (storage) for (const [k, v] of storage) dom.window.sessionStorage.setItem(k, v);
     dom.window.eval(code.search());
     await sleep(200);
@@ -168,6 +168,15 @@ async function testSearchReddit() {
   assert.equal(again.hrefs.direct, thread, 'Links are still cleaned');
   const done = await run('tim sweeney grok -inurl:?tl=');
   assert.deepEqual(done.refined, [], 'Already refined');
+  // Google linking the plain thread URL but showing Reddit's translated title.
+  const only = title => '<div id="search"><div id="rso">' +
+    `<div class="MjjYud" id="direct"><a href="${thread.replace('tim_sweeney', 'tim_sweeney_tries_to_clarify_grok_comments')}"><h3>${title}</h3></a></div></div></div>`;
+  const plain = await run('tim sweeney csam', null, only('Tim Sweeney Tenta Esclarecer Comentários Sobre Grok ...'));
+  assert.deepEqual(plain.refined, ['tim sweeney csam'], 'A title that does not match its slug is a translation');
+  const english = await run('tim sweeney csam', null, only('Tim Sweeney tries to clarify Grok comments after ...'));
+  assert.deepEqual(english.refined, [], 'Original titles do not trigger a new search');
+  const short = await run('x', null, only('Pergunta rápida'));
+  assert.deepEqual(short.refined, [], 'Too few words: no signal');
 }
 
 function titlesPage(count, url = 'https://www.youtube.com/') {
