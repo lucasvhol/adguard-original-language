@@ -309,6 +309,61 @@ async function testShortsShelfTitle() {
   dom.window.close();
 }
 
+async function testTitlesPersistentCache() {
+  const now = Date.now();
+  const dom = titlesPage(0);
+  const { window } = dom;
+  window.localStorage.setItem('agOriginalTitles', JSON.stringify({
+    abcdefghijk: ['Stored original', now - 1000],
+    zzzzzzzzzzz: ['Expired original', now - 8 * 86400000],
+  }));
+  const requests = [];
+  window.fetch = oembed(requests);
+  window.eval(code.titles());
+  const row = window.document.createElement('ytd-video-renderer');
+  row.innerHTML = '<a id="video-title" href="/watch?v=abcdefghijk">Título traduzido</a>';
+  window.document.body.append(row);
+  await Promise.resolve(); // Observer callbacks run as microtasks, before the next paint.
+  const link = row.querySelector('a');
+  assert.equal(link.textContent, 'Stored original', 'Stored titles apply before paint');
+  assert.equal(link.hasAttribute('data-ag-original-pending'), false);
+  const expired = window.document.createElement('ytd-video-renderer');
+  expired.innerHTML = '<a id="video-title" href="/watch?v=zzzzzzzzzzz">Outro traduzido</a>';
+  window.document.body.append(expired);
+  await Promise.resolve();
+  const pendingLink = expired.querySelector('a');
+  assert.equal(pendingLink.hasAttribute('data-ag-original-pending'), true, 'Unknown titles stay hidden until known');
+  place(pendingLink, 100);
+  await sleep(300);
+  assert.deepEqual(requests, ['zzzzzzzzzzz'], 'Expired entries are fetched again, stored ones are not');
+  assert.equal(pendingLink.textContent, 'Original zzzzzzzzzzz');
+  assert.equal(pendingLink.hasAttribute('data-ag-original-pending'), false, 'Revealed once restored');
+  window.dispatchEvent(new window.Event('pagehide'));
+  const saved = JSON.parse(window.localStorage.getItem('agOriginalTitles'));
+  assert.equal(saved.zzzzzzzzzzz[0], 'Original zzzzzzzzzzz');
+  assert.equal(saved.abcdefghijk[0], 'Stored original');
+  dom.window.close();
+}
+
+async function testTitlesPendingTimeout() {
+  const dom = titlesPage(1);
+  const link = dom.window.document.querySelector('a#video-title');
+  place(link, 100);
+  let calls = 0;
+  dom.window.fetch = async () => { calls++; return { ok: false, status: 503 }; };
+  dom.window.eval(code.titles());
+  link.firstChild.nodeValue = 'traduzido de novo';
+  await Promise.resolve();
+  assert.equal(link.hasAttribute('data-ag-original-pending'), true);
+  await sleep(1300);
+  assert.equal(link.hasAttribute('data-ag-original-pending'), false, 'Never hidden for long');
+  assert.equal(link.textContent, 'traduzido de novo');
+  assert.ok(calls >= 1);
+  dom.window.dispatchEvent(new dom.window.Event('pagehide'));
+  assert.equal(dom.window.localStorage.getItem('agOriginalTitles'), null, 'Temporary failures are not stored');
+  dom.window.close();
+}
+
 async function audioRun({ tracks, selector = '#movie_player', pathname = '/watch', advance = 0 }) {
   let interval;
   let cleared = 0;
@@ -605,6 +660,8 @@ async function main() {
   await testShortsShelfTitle();
   await testTitleStructurePreserved();
   await testTitleRerenderAndReusedLink();
+  await testTitlesPersistentCache();
+  await testTitlesPendingTimeout();
   await testAudioShorts();
   await testAudioGivesUp();
   await testAudioNoPlayer();
