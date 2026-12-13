@@ -1,225 +1,255 @@
+<div align="center">
+
+<img src="assets/icon.svg" alt="Original Language icon" width="112" height="112">
+
 # Original Language for AdGuard
 
-**Stop unwanted automatic translations and experience websites in their original language.**
+**Stop unwanted automatic translations and browse the web in the language it was written in.**
 
-Original Language is a collection of custom AdGuard filters, plus a userscript for other blockers, designed to reduce automatic translation across popular websites, including Google Search, YouTube, Reddit, X (Twitter), LinkedIn, Facebook, Instagram, and Threads.
+[![Tests](https://github.com/lucasvhol/adguard-original-language/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lucasvhol/adguard-original-language/actions/workflows/test.yml)
+[![Version](https://img.shields.io/github/package-json/v/lucasvhol/adguard-original-language?label=version&color=4338ca)](https://github.com/lucasvhol/adguard-original-language/commits/main)
+[![License: MIT](https://img.shields.io/github/license/lucasvhol/adguard-original-language?color=14b8a6)](LICENSE)
+[![AdGuard filter](https://img.shields.io/badge/AdGuard-custom%20filter-68bc71)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-adguard.txt&title=Original%20Language)
+[![Userscript](https://img.shields.io/badge/userscript-Violentmonkey%20%7C%20Tampermonkey-f7b500)](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js)
 
-Whether you're tired of translated YouTube titles, AI-dubbed videos, or Google changing search results into another language, these filters help preserve the original content whenever possible.
+[Install](#installation) · [Features](#features) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
-No additional browser extension is needed beyond a compatible AdGuard installation.
+</div>
+
+---
+
+Original Language is a set of custom AdGuard filters, plus a userscript for other blockers, that undoes automatic translation on Google Search, YouTube, Reddit, Microsoft Learn, Google Translate proxies and, optionally, X, LinkedIn, Facebook, Instagram and Threads.
+
+It never translates anything itself, and it never hides a manual "Translate" or "Show translation" button. It only stops sites from translating **by default**.
+
+## Quick install
+
+| | What you get | Install |
+|---|---|---|
+| ⭐ **Main filter** | Every translation fix. Google AI is left as Google shows it. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-adguard.txt&title=Original%20Language) |
+| 🚫 **Main filter, No AI** | Same fixes, plus hides Google AI Overviews and AI Mode. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-no-ai-adguard.txt&title=Original%20Language%20%28No%20AI%29) |
+| 🧪 **Optional extras** | "Show original" on social sites, YouTube descriptions and channel names. Add on top of either main filter. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foptional-social-originals.txt&title=Original%20Language%20Optional) |
+| 🧩 **Userscript** | Main filter features for uBlock Origin, Brave or any other blocker. | [**Install userscript**](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js) |
+
+> [!IMPORTANT]
+> In AdGuard's add-filter dialog, turn on **Trusted**. Without it the JavaScript rules do not run and the filter does almost nothing. Install **one** main filter, not both.
 
 ## Features
 
-| Website | What the filter does |
+| Site | What happens |
 |---|---|
-| **Google Search** | Restores original search result titles and descriptions when available, on all Google country domains. |
-| **Google AI (optional variant)** | Hides AI Overviews and AI Mode buttons. Only in the "no AI" variant or the separate Hide Google AI list. |
-| **YouTube** | Attempts to restore original video titles (feeds, Shorts, player, end screen, miniplayer) and automatically select original audio tracks, including on Shorts. |
-| **Reddit** | Removes translation parameters from Reddit links, including while browsing inside the site and in Google results. In Google results, Reddit's machine-translated titles are replaced with the original title taken from the thread's URL. |
-| **Google Translate** | Redirects translated pages, including `*.translate.goog` addresses, to the original website. |
-| **Microsoft Learn** | Opens the original English page instead of a machine-translated one. Human-translated pages are left alone. |
-| **YouTube details** | Optionally restores video descriptions and channel names. |
-| **X, LinkedIn, Facebook, Instagram, Threads** | Optionally clicks "Show original" on translated posts. |
-
-**Note:** Website compatibility varies. Some features depend on how each website handles translations and may stop working after site updates.
+| **Google Search** | Machine-translated result titles and snippets are switched back to the original by clicking Google's own "See original" toggle, on every Google country domain. "Show translation" still works. |
+| **Reddit in Google Search** | Reddit's own translated titles are replaced with the original title rebuilt from the thread's URL. The translated title stays available as a tooltip. Translation parameters (`?tl=`) are removed from Reddit links. |
+| **YouTube** | Original video titles on the home feed, search, Shorts, the watch page, end screen and miniplayer. Original audio track is selected instead of AI dubbing, including on Shorts. Originals are remembered so repeat visits show them before the first paint. |
+| **Reddit** | Translation parameters are removed from links while you browse the site. |
+| **Microsoft Learn** | Machine-translated docs (`ms.translationtype = MT`) open the original `en-us` page. Human-translated pages are left alone. |
+| **Google Translate proxies** | `translate.google.com` and `*.translate.goog` pages redirect to the original website. |
+| **Google AI** *(No AI variant only)* | Hides AI Overviews and the AI Mode tab and buttons with cosmetic rules. |
+| **YouTube details** *(optional)* | Restores original video descriptions and channel names. |
+| **X, LinkedIn, Facebook, Instagram, Threads** *(optional)* | Clicks "Show original" on translated posts. |
 
 ## Installation
 
-### Step 1 — Enable AdGuard
+### 1. Enable AdGuard JavaScript rules
 
-Install [AdGuard AdBlocker](https://adguard.com/) for your browser if you haven't already.
-
-For Chrome 138 or newer, JavaScript filtering also requires:
+Install [AdGuard AdBlocker](https://adguard.com/) for your browser. On Chrome 138 or newer, also:
 
 1. Open `chrome://extensions`.
-2. Find **AdGuard AdBlocker** and select **Details**.
-3. Enable **Allow user scripts**.
+2. Open **Details** on **AdGuard AdBlocker**.
+3. Turn on **Allow user scripts**.
 
-For other browsers, refer to [AdGuard's user scripts documentation](https://adguard.com/kb/adguard-browser-extension/user-scripts-api/).
+For other browsers, see [AdGuard's user scripts documentation](https://adguard.com/kb/adguard-browser-extension/user-scripts-api/).
 
-### Step 2 — Add the filter
+### 2. Add the filter
 
-**One-click:** [Subscribe to the main filter](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-adguard.txt&title=Original%20Language). AdGuard opens its add-filter dialog. **You still need to enable the Trusted option there**, or the JavaScript rules will not run.
-
-**Manually:**
-
-1. Open **AdGuard Settings**.
-2. Navigate to **Filters → Custom filters**.
-3. Select **Add custom filter**.
-4. Paste the following subscription URL:
-
-**Main filter — Recommended.** Choose **one** of the two versions:
+Use a one-click link from [Quick install](#quick-install) and turn on **Trusted** in the dialog. To add it by hand, open **AdGuard Settings → Filters → Custom filters → Add custom filter**, paste one of these URLs, turn on **Trusted**, save, and reload open tabs.
 
 | Version | Google AI Overviews and AI Mode | Subscription URL |
 |---|---|---|
 | Standard | Left as Google shows them | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-adguard.txt` |
 | No AI | Hidden | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-no-ai-adguard.txt` |
 
-Both versions have the same translation features. The No AI version adds cosmetic rules that hide AI Overviews and the AI Mode tab and buttons. Hiding AI is a bonus, not a translation fix, so it is kept separate.
+Both versions have the same translation features. Hiding AI is a bonus, not a translation fix, so it lives in its own variant. AdGuard updates the subscription from this repository automatically.
 
-5. Add the filter and enable the **Trusted** option to allow its JavaScript rules.
-6. Save your changes and reload any affected websites.
-
-That's it! AdGuard can now fetch updated filter versions from this repository.
-
-### Individual subscriptions (alternative to the main filter)
-
-If you prefer independent controls, disable the main subscription and add only the filters you want. Do not install the main filter alongside its individual components. The optional social/details list can still be used separately.
-
-| Feature | Subscription |
-|---|---|
-| Google Search | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-search.txt) |
-| Google Translate | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-translate.txt) |
-| Microsoft Learn | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/microsoft-learn.txt) |
-| Reddit | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
-| YouTube Titles | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
-| YouTube Audio | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
-| Hide Google AI | [Add filter](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-no-ai.txt) |
-
-Hide Google AI contains only cosmetic rules, so it does not need Trusted. It can be added on top of the Standard main filter or any individual subscriptions. Do not add it alongside the No AI main filter, which already includes it. AdGuard's own **Other annoyances** filter also hides AI Overviews, so with that enabled you may not need it.
-
-Mark each subscription as Trusted. For example, disable only Google Search if an AI Overview regression occurs, while leaving Google Translate, Reddit, and YouTube active.
-
-### Step 3 — Optional experimental features
-
-For "Show original" on X (Twitter), LinkedIn, Facebook, Instagram, and Threads, and for YouTube descriptions and channel names, you can install this experimental filter ([one-click](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foptional-social-originals.txt&title=Original%20Language%20Optional)):
+### 3. Optional extras
 
 ```text
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/optional-social-originals.txt
 ```
 
-Follow the same installation steps above, including the **Trusted** option.
+This list is separate because social site interfaces change often. Add it like the main filter, with **Trusted** on. A restored YouTube description keeps clickable links and timestamps, but hashtags and @mentions become plain text.
 
-This filter is entirely optional and separate from the main filter because these interfaces change frequently. When a YouTube description is restored, its links and timestamps stay clickable, but hashtags and @mentions become plain text.
+<details>
+<summary><b>Individual subscriptions</b> (instead of the main filter)</summary>
 
-### Other ad blockers: userscript
+<br>
 
-The JavaScript rules only run in AdGuard. For uBlock Origin, Brave, or any other blocker, install a userscript manager such as [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open:
+If you want to switch features on and off separately, remove the main filter and add only the lists you need. Do not combine the main filter with its own components. Mark each one as **Trusted**.
+
+| Feature | Subscription |
+|---|---|
+| Google Search | [google-search.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-search.txt) |
+| Google Translate | [google-translate.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-translate.txt) |
+| Microsoft Learn | [microsoft-learn.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/microsoft-learn.txt) |
+| Reddit | [reddit.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
+| YouTube Titles | [youtube-titles.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
+| YouTube Audio | [youtube-audio.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
+| Hide Google AI | [google-no-ai.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-no-ai.txt) |
+
+Hide Google AI is cosmetic only, so it does not need Trusted. Add it on top of the Standard filter or the individual lists, never alongside the No AI filter, which already includes it. AdGuard's own **Other annoyances** filter also hides AI Overviews.
+
+</details>
+
+<details>
+<summary><b>Userscript</b> for uBlock Origin, Brave and other blockers</summary>
+
+<br>
+
+Filter-list JavaScript rules only run in AdGuard. Elsewhere, install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/) and open:
 
 ```text
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
 ```
 
-The userscript contains the same features as the main filter and updates through your manager. To turn on the experimental features, change `ENABLE_OPTIONAL` to `true` near the top of the script. To hide Google AI Overviews and AI Mode, change `BLOCK_GOOGLE_AI` to `true`. Updates reset both. Do not use the userscript and the AdGuard filter together. To disable one userscript module on the current origin, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove that key to re-enable it. Module names are `google-search`, `google-no-ai`, `google-proxy`, `microsoft-learn`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, and `social-originals`.
+The userscript has the same features as the main filter and updates through your manager. Do not run it together with the AdGuard filter.
+
+- Set `ENABLE_OPTIONAL = true` near the top to turn on the optional extras.
+- Set `BLOCK_GOOGLE_AI = true` to hide Google AI Overviews and AI Mode.
+- Updates reset both flags.
+- To turn off one module on the current site, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove the key to turn it back on. Modules: `google-search`, `google-no-ai`, `google-proxy`, `microsoft-learn`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, `social-originals`.
+
+</details>
 
 ### Keeping a translated page
 
-Translated pages (Google Translate proxies and machine-translated Microsoft Learn docs) redirect to the original, even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice is stored for the current translated origin in that tab. For another translated origin, add the marker again.
+Google Translate proxies and machine-translated Microsoft Learn pages redirect to the original even when you asked for the translation. To stay on one, add `#keep-translation` to the end of its address and press Enter. The choice is kept for that translated site in the current tab.
 
 ## How it works
 
-Original Language uses AdGuard's filtering capabilities to reduce unwanted translations through three methods:
+- **URL cleanup.** Translation parameters are removed from links so sites open their original version.
+- **Content restoration.** Original titles and text are put back when the page or a public endpoint provides them (Google's original/translated pair, YouTube oEmbed, Reddit thread slugs).
+- **Original audio.** YouTube's audio track menu is switched from AI dubbing to the original track.
+- **Redirects.** Translation proxies and machine-translated docs go to the original page.
 
-- **URL cleanup:** Removes translation parameters from links, allowing websites to open their original versions.
-- **Content restoration:** Retrieves original titles and descriptions when websites make the information available.
-- **Original audio selection:** Attempts to switch YouTube videos from dubbed audio to their original tracks.
-
-The filter does not translate content itself. Its purpose is to preserve the language originally used by the creator.
+Everything runs locally in the page. The only network requests the filter makes are to YouTube's own oEmbed endpoint on youtube.com, to look up original titles. No data goes to any third party.
 
 ## Compatibility
 
 | Platform | Support |
 |---|---|
-| AdGuard browser extension (Chrome / Edge) | Supported with JavaScript filtering enabled |
-| Other AdGuard browser extensions | Depends on browser and JavaScript rule support |
-| AdGuard for Windows / macOS | Depends on filtering configuration |
-| AdGuard DNS / AdGuard Home | Not supported for JavaScript features |
-| Mobile content blockers | Limited; JavaScript support varies |
-| uBlock Origin, Brave, and other blockers | Filter lists are not supported; use the userscript |
-| Tampermonkey / Violentmonkey | Supported through the userscript |
-
-**Important:** This project is not a universal translation blocker. Some websites perform translations directly on their servers, making original content unavailable to standard content filters.
+| AdGuard browser extension (Chrome, Edge) | ✅ With JavaScript rules allowed |
+| Other AdGuard browser extensions | ⚠️ Depends on JavaScript rule support |
+| AdGuard for Windows / macOS | ⚠️ Depends on filtering configuration |
+| AdGuard DNS / AdGuard Home | ❌ No JavaScript rules |
+| Mobile content blockers | ⚠️ Limited JavaScript support |
+| uBlock Origin, Brave, other blockers | ❌ Filter lists not supported, use the userscript |
+| Violentmonkey / Tampermonkey | ✅ Through the userscript |
 
 ## Known limitations
 
-- **YouTube:** Original titles and audio selection are experimental. Subtitles, thumbnails, chapters, and mobile-specific interfaces are not fully supported. Descriptions and channel names need the optional filter.
-- **Google Search:** On the current layout, the filter clicks Google's own "See original" control once per translated organic result. "Show translation" still works if you want it back. Only verified organic result pairs are restored. AI Mode, known AI Overview containers, and unrelated links are left untouched. A translated title without an original counterpart opens the original URL on activation when confidently identified. Unrecognized layouts are left unchanged.
-- **Reddit:** The filter removes translation parameters from URLs but does not change Reddit account preferences.
-- **Reddit in Google Search:** Reddit translates threads itself and Google shows those translations, so the original title is not on the results page. The filter rebuilds it from the thread's URL, which Reddit makes from the original title: it is lowercase, has no punctuation, and may be cut short. Hover the title to see the translated version. The snippet below it can't be recovered and stays translated. Titles with too few Latin-script words in the URL are left alone. Google's `-inurl:` operator is not used because it treats `tl=` as a search term and changes the results.
-- **Social sites:** Optional restoration relies on visible interface controls and may be affected by website updates. It only recognizes a set list of "Show original" labels.
-- **Google Translate:** Translated pages redirect to the original site, including when translation was requested manually, unless you use [`#keep-translation`](#keeping-a-translated-page).
-- **Microsoft Learn:** Only pages that Learn marks as machine-translated (`ms.translationtype` = `MT`) are redirected to `en-us`. Use [`#keep-translation`](#keeping-a-translated-page) to read the translation.
-- **Google Maps:** Desktop Maps already shows reviews in their original language with a "Show translation" button, so no rule is needed. Auto-translated reviews in the Maps mobile app can't be changed by a browser filter.
-- **Browser translation:** Chrome's built-in translation feature must be configured separately through `chrome://settings/languages`.
+- **Reddit in Google Search.** Google indexes Reddit's own translation, so the original title is not on the results page. The rebuilt title comes from the URL slug, so it is **lowercase, has no punctuation and may be cut short**. The **snippet below it stays translated**. Titles with too few Latin-script words in the URL are left alone. Google's `-inurl:` operator is not used because it treats `tl=` as a search term and changes the results.
+- **Google Search.** Only verified original/translated result pairs are restored. AI Mode, AI Overview containers and unrecognized layouts are left untouched.
+- **YouTube.** YouTube sends titles already translated, so a title seen for the first time may briefly appear in translation while its original loads. Subtitles, thumbnails, chapters and the mobile site are not covered. Descriptions and channel names need the optional extras.
+- **Reddit.** Links are cleaned, but your Reddit account's language preference is not changed.
+- **Social sites.** The optional extras only click a known list of "Show original" labels and can break when those sites update.
+- **Google Translate and Microsoft Learn.** Redirects also apply when you chose the translation, unless you use [`#keep-translation`](#keeping-a-translated-page).
+- **Google Maps.** Desktop Maps already shows reviews in the original language with a "Show translation" button, so there is no rule. The Maps mobile app cannot be changed by a browser filter.
+- **Browser translation.** Chrome's own page translation is set in `chrome://settings/languages`.
 
-For more complete YouTube translation controls, consider [YouTube Anti Translate](https://github.com/zpix1/yt-anti-translate).
+This is not a universal translation blocker. Content that a site translates on its servers, without sending the original, cannot be recovered by a content filter. For deeper YouTube controls, see [YouTube Anti Translate](https://github.com/zpix1/yt-anti-translate).
 
 ## Troubleshooting
 
-**The filter isn't working**
+<details>
+<summary><b>The filter does nothing</b></summary>
 
-Check that AdGuard is enabled, that the custom filter is marked as Trusted, and that JavaScript filtering is permitted by your browser. Reload the affected website afterward.
+<br>
 
-**YouTube is still translating some content**
+Check that AdGuard is on, the subscription is marked **Trusted**, and (on Chrome 138+) **Allow user scripts** is enabled for AdGuard. Reload the page afterward.
 
-YouTube frequently changes its interface. Some translation features may require the dedicated YouTube Anti Translate extension.
+</details>
 
-**YouTube briefly shows a translated title before the original**
+<details>
+<summary><b>YouTube briefly shows a translated title</b></summary>
 
-YouTube's servers send titles already translated, so the original has to be looked up (one oEmbed request per video) after the page renders. It is not a browser cache problem. To keep the translation from flashing, a title the filter has not seen yet stays invisible for up to one second while its original loads. Originals are remembered for seven days in `localStorage` on youtube.com, so reloads and repeat visits show them before the first paint. Run `localStorage.removeItem('agOriginalTitles')` on youtube.com to clear that memory.
+<br>
 
-**A website behaves unexpectedly**
+YouTube's servers send titles already translated, so each original is looked up with one oEmbed request per video after the page renders. It is not a browser cache problem. A title the filter has not seen yet is kept invisible for a short moment while its original loads, and originals are remembered for seven days in `localStorage` on youtube.com, so reloads show them before the first paint. Run `localStorage.removeItem('agOriginalTitles')` on youtube.com to clear that memory.
 
-Temporarily disable the Original Language filter and reload the page. If the issue disappears, the filter may be interfering with the website.
+</details>
 
-**How do I see what the filter is doing?**
+<details>
+<summary><b>A site behaves unexpectedly</b></summary>
 
-Open the site, press F12, open **Console**, and run:
+<br>
+
+Disable the Original Language filter and reload. If the problem goes away, please [open an issue](https://github.com/lucasvhol/adguard-original-language/issues) with the debug log below.
+
+</details>
+
+<details>
+<summary><b>See what the filter is doing</b></summary>
+
+<br>
+
+Open the site, press <kbd>F12</kbd>, open **Console** and run:
 
 ```js
 localStorage.setItem('agOriginalLanguageDebug', '1')
 ```
 
-Reload the page and enable the **Verbose** log level. Lines starting with `[Original Language]` show the version, active features, and what was restored. Please include them when reporting a problem. Run `localStorage.removeItem('agOriginalLanguageDebug')` to turn this off.
+Reload and enable the **Verbose** log level. Lines starting with `[Original Language]` show the version, active features and what was restored. Run `localStorage.removeItem('agOriginalLanguageDebug')` to turn it off.
 
-**How do I uninstall it?**
+</details>
 
-Open **AdGuard → Settings → Filters → Custom filters** and remove or disable the Original Language subscriptions.
+<details>
+<summary><b>Uninstall</b></summary>
 
-## Updates
+<br>
 
-The filters are hosted directly on GitHub, making them easy to maintain and update.
+Open **AdGuard → Settings → Filters → Custom filters** and remove the Original Language subscriptions. For the userscript, delete it in your userscript manager.
 
-Once subscribed, AdGuard can periodically check for new versions without requiring you to download the filter again.
+</details>
 
-Updates may include improvements to existing websites, support for additional platforms, compatibility fixes, and performance optimizations.
+## Development
 
-For issues or feature suggestions, visit the [GitHub repository](https://github.com/lucasvhol/adguard-original-language) and open an issue.
+The readable sources are the `.js` files in the repository root and `lib/`. `build.py` compiles them into the AdGuard lists (`*.txt`) and the userscript (`original-language.user.js`), which are committed so subscriptions can load them straight from GitHub.
 
-## For developers
-
-The repository includes readable JavaScript source files, a Python build script, and automated tests.
-
-To rebuild the generated files and run the test suites:
-
-```powershell
-python .\build.py
-npm install
-npm test
+```bash
+npm ci                      # install jsdom for the tests
+python build.py             # regenerate the filter lists and userscript
+npm test                    # run the jsdom test suites
+python build.py --check     # fail if generated files are out of date (CI runs this)
 ```
 
-`python .\build.py --check` fails if the generated files are out of date. Edit the source `.js` files and `build.py`, never the generated `.txt` and `.user.js` files. Shared code lives in `lib/` and is added with `/* @include lib/name.js */`.
+| Path | Purpose |
+|---|---|
+| `*.js` (root) | One source module per feature, for example `google-search.js`, `youtube-titles.js` |
+| `lib/` | Shared helpers, pulled in with `/* @include lib/name.js */` |
+| `build.py` | Version number, domain lists, Google AI selectors and the list/userscript layout |
+| `tests/` | jsdom tests that run the compiled rules against simulated pages |
+| `assets/` | Project icon |
 
-These tests run the compiled rules against simulated pages. They do not replace testing in a live browser.
+Rules for contributors:
 
-Contributions and improvements are welcome.
+- Edit the source `.js` files and `build.py`, never the generated `.txt` or `.user.js` files.
+- Bump `VERSION` in `build.py` and `version` in `package.json` together.
+- The tests do not replace a check in a real browser, since the target sites change often.
 
-## Credits and references
+CI runs on Python 3.11 and Node.js 22.
 
-This project was developed using research and implementation techniques from several open-source projects:
+## Credits
 
-- [YouTube Anti Translate](https://github.com/zpix1/yt-anti-translate) — YouTube original metadata and audio restoration.
-- [Google Search — No Auto-Translate](https://greasyfork.org/en/scripts/570066-google-search-no-auto-translate/code) — Original Google Search result restoration.
-- [No Google Search Translation](https://github.com/lnoss/no-google-search-translation) — Additional Google Search research.
-- [redditUntranslate](https://github.com/SeidSmatti/redditUntranslate) — Reddit translation behavior research.
-- [AdGuard Documentation](https://adguard.com/kb/general/ad-filtering/create-own-filters/) — Filtering syntax and capabilities.
+Built on research and techniques from these open-source projects:
 
-See `NOTICE.md` for additional attribution and licensing information.
+- [YouTube Anti Translate](https://github.com/zpix1/yt-anti-translate): YouTube original metadata and audio restoration.
+- [Google Search: No Auto-Translate](https://greasyfork.org/en/scripts/570066-google-search-no-auto-translate/code): Google Search result restoration.
+- [No Google Search Translation](https://github.com/lnoss/no-google-search-translation): additional Google Search research.
+- [redditUntranslate](https://github.com/SeidSmatti/redditUntranslate): Reddit translation behavior.
+- [AdGuard documentation](https://adguard.com/kb/general/ad-filtering/create-own-filters/): filter syntax and capabilities.
+
+See [NOTICE.md](NOTICE.md) for full attribution and licensing.
 
 ## License
 
-Released under the **MIT License**. See [LICENSE](LICENSE) for details.
-
----
-
-**Original Language for AdGuard** — Browse the web in its original language, without unwanted translations.
+[MIT](LICENSE) © 2026 lucasvhol
