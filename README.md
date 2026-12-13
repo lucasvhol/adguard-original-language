@@ -10,7 +10,7 @@
 [![Version](https://img.shields.io/github/package-json/v/lucasvhol/adguard-original-language?label=version&color=4338ca)](https://github.com/lucasvhol/adguard-original-language/commits/main)
 [![License: MIT](https://img.shields.io/github/license/lucasvhol/adguard-original-language?color=14b8a6)](LICENSE)
 [![AdGuard filter](https://img.shields.io/badge/AdGuard-custom%20filter-68bc71)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-adguard.txt&title=Original%20Language)
-[![Userscript](https://img.shields.io/badge/userscript-Violentmonkey%20%7C%20Tampermonkey-f7b500)](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js)
+[![Userscript](https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-f7b500)](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js)
 
 [Install](#installation) · [Features](#features) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
@@ -105,18 +105,34 @@ Hide Google AI is cosmetic only, so it does not need Trusted. Add it on top of t
 
 <br>
 
-Filter-list JavaScript rules only run in AdGuard. Elsewhere, install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/) and open:
+Filter-list JavaScript rules only run in AdGuard. Elsewhere, install a userscript manager and open:
 
 ```text
 https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
 ```
 
+| Manager | Support |
+|---|---|
+| [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox, Safari) | ✅ On Chrome 138+ turn on **Allow user scripts** in the extension's details, as for AdGuard |
+| [Violentmonkey](https://violentmonkey.github.io/) (Firefox) | ✅ |
+| Violentmonkey (Chrome, Brave, Edge) | ❌ Still Manifest V2, which current Chromium browsers no longer run. Use Tampermonkey |
+| Greasemonkey 4 | ❌ Always runs scripts in an isolated sandbox, so the YouTube player and Reddit modules cannot reach the page |
+
 The userscript has the same features as the main filter and updates through your manager. Do not run it together with the AdGuard filter.
 
-- Set `ENABLE_OPTIONAL = true` near the top to turn on the optional extras.
-- Set `BLOCK_GOOGLE_AI = true` to hide Google AI Overviews and AI Mode.
-- Updates reset both flags.
-- To turn off one module on the current site, run `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` in the console and reload. Remove the key to turn it back on. Modules: `google-search`, `google-no-ai`, `google-proxy`, `microsoft-learn`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, `social-originals`.
+The script must run in the page's own JavaScript context, because the YouTube audio and title modules call the player's methods and the Reddit module patches `history.pushState`. The header sets `@grant none`, `@inject-into page` (Violentmonkey) and `@sandbox raw` (Tampermonkey) for this. Do not override the injection mode to `content` in your manager's settings.
+
+Settings are stored in the site's `localStorage`, so they survive updates. Run these in the console (<kbd>F12</kbd>) on the site in question and reload:
+
+| Setting | Run on | Command |
+|---|---|---|
+| Optional extras (social "Show original", YouTube details) | x.com, youtube.com, etc. | `localStorage.setItem('agOriginalLanguage:optional', '1')` |
+| Hide Google AI Overviews and AI Mode | your Google domain | `localStorage.setItem('agOriginalLanguage:no-ai', '1')` |
+| Turn one module off | that site | `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` |
+
+Remove a key with `localStorage.removeItem(...)` to undo it. Modules: `google-search`, `google-no-ai`, `google-proxy`, `microsoft-learn`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, `social-originals`.
+
+Differences from the AdGuard filter: a userscript cannot rewrite network requests, so a Reddit page opened with `?tl=` from outside loads once in translation and is then reloaded without it.
 
 </details>
 
@@ -143,7 +159,8 @@ Everything runs locally in the page. The only network requests the filter makes 
 | AdGuard DNS / AdGuard Home | ❌ No JavaScript rules |
 | Mobile content blockers | ⚠️ Limited JavaScript support |
 | uBlock Origin, Brave, other blockers | ❌ Filter lists not supported, use the userscript |
-| Violentmonkey / Tampermonkey | ✅ Through the userscript |
+| Tampermonkey, Violentmonkey (Firefox) | ✅ Through the userscript, see [Userscript](#installation) |
+| Violentmonkey on Chromium, Greasemonkey 4 | ❌ See [Userscript](#installation) |
 
 ## Known limitations
 
