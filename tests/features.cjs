@@ -137,46 +137,45 @@ async function testSearchToggle() {
   dom.window.close();
 }
 
-// Reddit serves its own machine translations at ?tl=<lang>, and Google indexes them
-// (seen on google.com.br, Dec 2026: r/pcgaming 1qavor1 with a pt-BR title).
+// Reddit serves its own machine translations at ?tl=<lang>, and Google shows them
+// (seen on google.com.br, Dec 2026: r/pcgaming 1qavor1 with a pt-BR title, linked
+// both with and without tl). The original title is only in the URL slug.
 async function testSearchReddit() {
-  const thread = 'https://www.reddit.com/r/pcgaming/comments/1qavor1/tim_sweeney/';
-  const html = '<div id="search"><div id="rso">' +
-    `<div class="MjjYud" id="direct"><a href="${thread}?tl=pt-br"><h3>Tim Sweeney Tenta Esclarecer</h3></a></div>` +
-    `<div class="MjjYud" id="wrapped"><a href="/url?q=${encodeURIComponent(thread + '?tl=pt-br&utm=x')}&sa=U"><h3>t</h3></a></div>` +
-    `<div class="MjjYud" id="other"><a href="https://example.com/?tl=pt-br"><h3>t</h3></a></div>` +
-    `<div data-async-type="folsrch"><div class="MjjYud" id="ai"><a href="${thread}?tl=pt-br">cite</a></div></div>` +
-    '</div></div>';
-  const run = async (q, storage, body = html) => {
-    const dom = page(body, 'https://www.google.com.br/search?q=' + encodeURIComponent(q) + '&start=10');
-    if (storage) for (const [k, v] of storage) dom.window.sessionStorage.setItem(k, v);
-    dom.window.eval(code.search());
-    await sleep(200);
-    const refined = JSON.parse(dom.window.sessionStorage.getItem('agOriginalRedditRefined') || '[]');
-    const hrefs = Object.fromEntries([...dom.window.document.querySelectorAll('.MjjYud')].map(c => [c.id, c.querySelector('a').href]));
-    dom.window.close();
-    return { refined, hrefs };
-  };
-  const first = await run('tim sweeney grok');
-  assert.deepEqual(first.refined, ['tim sweeney grok'], 'Searches again once with -inurl:?tl=');
-  assert.equal(first.hrefs.direct, thread);
-  assert.equal(first.hrefs.wrapped, thread + '?utm=x');
-  assert.equal(first.hrefs.other, 'https://example.com/?tl=pt-br', 'Only Reddit links are touched');
-  assert.equal(first.hrefs.ai, thread + '?tl=pt-br', 'AI citations are left alone');
-  const again = await run('tim sweeney grok', [['agOriginalRedditRefined', JSON.stringify(first.refined)]]);
-  assert.deepEqual(again.refined, ['tim sweeney grok'], 'The user removed the operator: do not add it back');
-  assert.equal(again.hrefs.direct, thread, 'Links are still cleaned');
-  const done = await run('tim sweeney grok -inurl:?tl=');
-  assert.deepEqual(done.refined, [], 'Already refined');
-  // Google linking the plain thread URL but showing Reddit's translated title.
-  const only = title => '<div id="search"><div id="rso">' +
-    `<div class="MjjYud" id="direct"><a href="${thread.replace('tim_sweeney', 'tim_sweeney_tries_to_clarify_grok_comments')}"><h3>${title}</h3></a></div></div></div>`;
-  const plain = await run('tim sweeney csam', null, only('Tim Sweeney Tenta Esclarecer Comentários Sobre Grok ...'));
-  assert.deepEqual(plain.refined, ['tim sweeney csam'], 'A title that does not match its slug is a translation');
-  const english = await run('tim sweeney csam', null, only('Tim Sweeney tries to clarify Grok comments after ...'));
-  assert.deepEqual(english.refined, [], 'Original titles do not trigger a new search');
-  const short = await run('x', null, only('Pergunta rápida'));
-  assert.deepEqual(short.refined, [], 'Too few words: no signal');
+  const thread = 'https://www.reddit.com/r/pcgaming/comments/1qavor1/tim_sweeney_tries_to_clarify_grok_comments/';
+  const pt = 'Tim Sweeney Tenta Esclarecer Comentários Sobre Grok ...';
+  const card = (id, href, title = pt) => `<div class="MjjYud" id="${id}"><a href="${href}"><h3><span>${title}</span></h3></a></div>`;
+  const dom = page('<div id="search"><div id="rso">' +
+    card('tl', thread + '?tl=pt-br') +
+    card('plain', thread) +
+    card('wrapped', '/url?q=' + encodeURIComponent(thread + '?tl=pt-br&utm=x') + '&sa=U') +
+    card('english', thread, 'Tim Sweeney tries to clarify Grok comments after ...') +
+    card('short', 'https://www.reddit.com/r/brasil/comments/abc123/pergunta/', 'Pergunta rápida') +
+    card('other', 'https://example.com/?tl=pt-br', 'Algo') +
+    `<div data-async-type="folsrch"><div class="MjjYud" id="ai"><a href="${thread}?tl=pt-br"><h3>${pt}</h3></a></div></div>` +
+    '</div></div>', 'https://www.google.com.br/search?q=tim+sweeney+csam');
+  const { document } = dom.window;
+  dom.window.eval(code.search());
+  await sleep(300);
+  const get = id => ({ href: document.querySelector('#' + id + ' a').href, h3: document.querySelector('#' + id + ' h3') });
+  const fixed = 'Tim sweeney tries to clarify grok comments';
+  for (const id of ['tl', 'plain', 'wrapped']) {
+    assert.equal(get(id).h3.textContent, fixed, id);
+    assert.equal(get(id).h3.title, pt, id + ': translation stays as a tooltip');
+  }
+  assert.equal(get('tl').href, thread);
+  assert.equal(get('plain').href, thread);
+  assert.equal(get('wrapped').href, thread + '?utm=x');
+  assert.equal(get('english').h3.textContent, 'Tim Sweeney tries to clarify Grok comments after ...', 'Original titles are kept');
+  assert.equal(get('short').h3.textContent, 'Pergunta rápida', 'Too few words: no signal');
+  assert.equal(get('other').href, 'https://example.com/?tl=pt-br', 'Only Reddit links are touched');
+  assert.equal(get('ai').href, thread + '?tl=pt-br', 'AI citations are left alone');
+  assert.equal(get('ai').h3.textContent, pt);
+  assert.equal(dom.window.location.href, 'https://www.google.com.br/search?q=tim+sweeney+csam', 'The search is never changed');
+  // Google re-renders the card with the translated title again.
+  get('plain').h3.textContent = pt;
+  await sleep(300);
+  assert.equal(get('plain').h3.textContent, fixed);
+  dom.window.close();
 }
 
 function titlesPage(count, url = 'https://www.youtube.com/') {
