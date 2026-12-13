@@ -53,7 +53,7 @@ async function testTitles() {
   const window = {};
   const context = { document, location, window, innerHeight: 900, URL,
     AbortController, clearTimeout() {},
-    setTimeout: (f, ms) => { if (ms !== 10000) scheduled = f; return 1; },
+    setTimeout: (f, ms) => { if (ms <= 200) scheduled = f; return 1; },
     addEventListener: () => {}, MutationObserver: class { observe() {} },
     fetch: async () => { fetches++; return { ok: true, json: async () => ({title:'Original Title'}) }; },
   };
