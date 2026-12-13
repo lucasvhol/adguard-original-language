@@ -137,6 +137,39 @@ async function testSearchToggle() {
   dom.window.close();
 }
 
+// Reddit serves its own machine translations at ?tl=<lang>, and Google indexes them
+// (seen on google.com.br, Dec 2026: r/pcgaming 1qavor1 with a pt-BR title).
+async function testSearchReddit() {
+  const thread = 'https://www.reddit.com/r/pcgaming/comments/1qavor1/tim_sweeney/';
+  const html = '<div id="search"><div id="rso">' +
+    `<div class="MjjYud" id="direct"><a href="${thread}?tl=pt-br"><h3>Tim Sweeney Tenta Esclarecer</h3></a></div>` +
+    `<div class="MjjYud" id="wrapped"><a href="/url?q=${encodeURIComponent(thread + '?tl=pt-br&utm=x')}&sa=U"><h3>t</h3></a></div>` +
+    `<div class="MjjYud" id="other"><a href="https://example.com/?tl=pt-br"><h3>t</h3></a></div>` +
+    `<div data-async-type="folsrch"><div class="MjjYud" id="ai"><a href="${thread}?tl=pt-br">cite</a></div></div>` +
+    '</div></div>';
+  const run = async (q, storage) => {
+    const dom = page(html, 'https://www.google.com.br/search?q=' + encodeURIComponent(q) + '&start=10');
+    if (storage) for (const [k, v] of storage) dom.window.sessionStorage.setItem(k, v);
+    dom.window.eval(code.search());
+    await sleep(200);
+    const refined = JSON.parse(dom.window.sessionStorage.getItem('agOriginalRedditRefined') || '[]');
+    const hrefs = Object.fromEntries([...dom.window.document.querySelectorAll('.MjjYud')].map(c => [c.id, c.querySelector('a').href]));
+    dom.window.close();
+    return { refined, hrefs };
+  };
+  const first = await run('tim sweeney grok');
+  assert.deepEqual(first.refined, ['tim sweeney grok'], 'Searches again once with -inurl:?tl=');
+  assert.equal(first.hrefs.direct, thread);
+  assert.equal(first.hrefs.wrapped, thread + '?utm=x');
+  assert.equal(first.hrefs.other, 'https://example.com/?tl=pt-br', 'Only Reddit links are touched');
+  assert.equal(first.hrefs.ai, thread + '?tl=pt-br', 'AI citations are left alone');
+  const again = await run('tim sweeney grok', [['agOriginalRedditRefined', JSON.stringify(first.refined)]]);
+  assert.deepEqual(again.refined, ['tim sweeney grok'], 'The user removed the operator: do not add it back');
+  assert.equal(again.hrefs.direct, thread, 'Links are still cleaned');
+  const done = await run('tim sweeney grok -inurl:?tl=');
+  assert.deepEqual(done.refined, [], 'Already refined');
+}
+
 function titlesPage(count, url = 'https://www.youtube.com/') {
   const rows = Array.from({ length: count }, (_, i) => {
     const id = `vid${String(i).padStart(8, '0')}`;
@@ -565,6 +598,7 @@ async function main() {
   testKeepTranslation();
   await testSearchGoo();
   await testSearchToggle();
+  await testSearchReddit();
   await testLongFeed();
   await testFetchRetry();
   await testTitlesExtras();
@@ -588,6 +622,6 @@ async function main() {
   testUserscript();
   testModularFilters();
   testNoAiVariant();
-  console.log('PASS: translate.goog, bypass, long feeds, retries, Shorts audio, details, social, Reddit, Microsoft Learn, debug, userscript');
+  console.log('PASS: translate.goog, Reddit on Google, bypass, long feeds, retries, Shorts audio, details, social, Reddit, Microsoft Learn, debug, userscript');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });
