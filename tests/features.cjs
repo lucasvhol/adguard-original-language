@@ -369,12 +369,65 @@ async function testTitlesPendingTimeout() {
   link.firstChild.nodeValue = 'traduzido de novo';
   await Promise.resolve();
   assert.equal(link.hasAttribute('data-ag-original-pending'), true);
-  await sleep(1300);
+  await sleep(1700);
   assert.equal(link.hasAttribute('data-ag-original-pending'), false, 'Never hidden for long');
   assert.equal(link.textContent, 'traduzido de novo');
   assert.ok(calls >= 1);
   dom.window.dispatchEvent(new dom.window.Event('pagehide'));
   assert.equal(dom.window.localStorage.getItem('agOriginalTitles'), null, 'Temporary failures are not stored');
+  dom.window.close();
+}
+
+async function testTitlesOffscreenWait() {
+  const dom = titlesPage(1);
+  const link = dom.window.document.querySelector('a#video-title');
+  place(link, 5000); // Rendered far below the fold.
+  const requests = [];
+  dom.window.fetch = oembed(requests);
+  dom.window.eval(code.titles());
+  link.firstChild.nodeValue = 'traduzido de novo';
+  await Promise.resolve();
+  assert.equal(link.hasAttribute('data-ag-original-pending'), true);
+  await sleep(1500);
+  assert.equal(link.hasAttribute('data-ag-original-pending'), true, 'Offscreen titles keep waiting');
+  assert.deepEqual(requests, [], 'Offscreen titles are not fetched');
+  place(link, 100); // Scrolled into view.
+  dom.window.dispatchEvent(new dom.window.Event('scroll'));
+  await sleep(400);
+  assert.equal(link.textContent, 'Original vid00000000', 'Shown restored, never translated');
+  assert.equal(link.hasAttribute('data-ag-original-pending'), false);
+  dom.window.close();
+}
+
+async function testTitlesNavigation() {
+  const now = Date.now();
+  const dom = page(`<div id="title"><h1><yt-formatted-string>Original old</yt-formatted-string></h1></div>
+    <a class="ytp-modern-videowall-still" href="/watch?v=wallwallwal"><span class="ytp-modern-videowall-still-info-title">traduzido</span></a>
+    <ytd-structured-description-video-lockup-renderer><a href="/watch?v=descdescdes"><span id="title" class="ytd-structured-description-video-lockup-renderer">traduzido</span></a></ytd-structured-description-video-lockup-renderer>
+    <ytd-reel-video-renderer is-active><yt-shorts-video-title-view-model><h2><span id="active-reel">traduzido</span></h2></yt-shorts-video-title-view-model></ytd-reel-video-renderer>
+    <ytd-reel-video-renderer><yt-shorts-video-title-view-model><h2><span id="next-reel">traduzido proximo</span></h2></yt-shorts-video-title-view-model></ytd-reel-video-renderer>`,
+  'https://www.youtube.com/watch?v=oldoldoldol');
+  const { window } = dom;
+  const { document } = window;
+  window.localStorage.setItem('agOriginalTitles', JSON.stringify({
+    oldoldoldol: ['Original old', now - 1000], newnewnewne: ['Original new', now - 1000],
+  }));
+  window.fetch = oembed([]);
+  document.title = 'Original old - YouTube';
+  window.eval(code.titles());
+  await sleep(400);
+  assert.equal(document.querySelector('.ytp-modern-videowall-still-info-title').textContent, 'Original wallwallwal', 'Modern end screen');
+  assert.equal(document.querySelector('#title.ytd-structured-description-video-lockup-renderer').textContent, 'Original descdescdes', 'Videos in descriptions');
+  assert.equal(document.querySelector('#active-reel').textContent, 'Original old');
+  assert.equal(document.querySelector('#next-reel').textContent, 'traduzido proximo', 'Pre-rendered reels never get the page title');
+  // In-app navigation: YouTube renders the next video before the URL changes.
+  document.dispatchEvent(new window.CustomEvent('yt-navigate-start', { detail: { url: '/watch?v=newnewnewne' } }));
+  const h1 = document.querySelector('#title h1 yt-formatted-string');
+  h1.firstChild.nodeValue = 'Título novo traduzido';
+  document.title = 'Título novo traduzido - YouTube';
+  await Promise.resolve();
+  assert.equal(h1.textContent, 'Original new', 'Next video title applied before paint, not the previous one');
+  assert.equal(document.title, 'Original new - YouTube', 'Tab title applied before paint');
   dom.window.close();
 }
 
@@ -442,7 +495,7 @@ async function testAudioNavigationRace() {
   const ctx = { window: {}, location: { hostname: 'www.youtube.com', pathname: '/watch' },
     document: { querySelector: () => player, documentElement: {},
       addEventListener: (event, fn) => { if (event === 'yt-navigate-finish') navigate = fn; } },
-    MutationObserver: class { observe() {} }, setTimeout: () => 1,
+    MutationObserver: class { observe() {} }, setTimeout: () => 1, clearTimeout() {},
     setInterval: fn => { tick = fn; return 1; }, clearInterval() {}, atob };
   vm.runInNewContext(code.audio(), ctx);
   const pending = tick();
@@ -587,6 +640,14 @@ function testMicrosoftLearn() {
   const store = new Map();
   assert.equal(run('https://learn.microsoft.com/pt-br/azure/#keep-translation', 'MT', store), null);
   assert.equal(run('https://learn.microsoft.com/pt-br/other/', 'MT', store), null, 'The choice is kept in the tab');
+  // While <head> is still being parsed, the page is left as soon as the marker is there.
+  let redirected = null;
+  vm.runInNewContext(code.learn(), { window: {}, URL, MutationObserver: class { observe() {} disconnect() {} },
+    location: { hostname: 'learn.microsoft.com', pathname: '/pt-br/azure/', search: '', hash: '', origin: 'https://learn.microsoft.com', replace: v => { redirected = v; } },
+    document: { readyState: 'loading', body: null, documentElement: {}, addEventListener() {},
+      querySelector: s => s === 'meta[name="ms.translationtype"]' ? { content: 'MT' } : null },
+    sessionStorage: { getItem: () => null, setItem() {} } });
+  assert.equal(redirected, 'https://learn.microsoft.com/en-us/azure/', 'Redirects before the body loads');
 }
 
 function testDebugIsOptIn() {
@@ -676,6 +737,8 @@ async function main() {
   await testTitleRerenderAndReusedLink();
   await testTitlesPersistentCache();
   await testTitlesPendingTimeout();
+  await testTitlesOffscreenWait();
+  await testTitlesNavigation();
   await testAudioShorts();
   await testAudioGivesUp();
   await testAudioNoPlayer();

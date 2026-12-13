@@ -33,16 +33,33 @@
   // Only controls that act in place: a real link would navigate away from the page.
   const navigates = el => el.tagName === 'A' && Boolean(el.getAttribute('href')) && el.getAttribute('href') !== '#';
 
+  // Posts near the viewport, tracked by an IntersectionObserver where available,
+  // so long feeds cost no layout read per post on every scroll or DOM change.
+  const nearPosts = new Set();
+  const seenPosts = new WeakSet();
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    let added = false;
+    for (const entry of entries) {
+      if (entry.isIntersecting) { nearPosts.add(entry.target); added = true; } else nearPosts.delete(entry.target);
+    }
+    if (added) schedule();
+  }, { rootMargin: '1200px 0px 400px 0px' }) : null;
+  // Posts away from the viewport cost nothing, so long feeds cannot use up the budget.
+  const postsToCheck = () => {
+    const posts = document.querySelectorAll(site.posts);
+    if (!io) return Array.from(posts).filter(near);
+    for (const post of posts) if (!seenPosts.has(post)) { seenPosts.add(post); io.observe(post); }
+    for (const post of nearPosts) if (!post.isConnected) { nearPosts.delete(post); io.unobserve(post); }
+    return [...nearPosts];
+  };
+
   const clicked = new WeakSet();
   const run = () => {
     if (document.hidden) return;
-    const scopes = document.querySelectorAll(site.posts);
     let checked = 0;
-    // Posts away from the viewport cost nothing, so long feeds cannot use up the budget.
-    for (const scope of scopes) {
-      if (!near(scope)) continue;
+    for (const scope of postsToCheck()) {
       for (const el of scope.querySelectorAll('button,[role="button"],a:not([href])')) {
-        if (clicked.has(el) || !near(el) || el.disabled || el.hidden ||
+        if (clicked.has(el) || (!io && !near(el)) || el.disabled || el.hidden ||
           el.getAttribute('aria-disabled') === 'true' || el.closest?.('[hidden],[aria-hidden="true"]') ||
           (el.tagName === 'BUTTON' && el.type === 'submit' && el.form)) continue;
         if (++checked > 700) return;
@@ -62,7 +79,7 @@
   if (document.documentElement) new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('DOMContentLoaded', schedule, { once: true });
   document.addEventListener('visibilitychange', schedule);
-  addEventListener('scroll', schedule, { passive: true });
+  if (!io) addEventListener('scroll', schedule, { passive: true });
   agDebug('social-originals: active');
   schedule();
 })();

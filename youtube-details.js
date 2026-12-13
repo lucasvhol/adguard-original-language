@@ -69,11 +69,21 @@
   };
 
   let timer;
-  const schedule = () => { if (timer) return; timer = setTimeout(() => { timer = null; restore(); }, 400); };
+  const schedule = () => {
+    if (timer || location.pathname !== '/watch') return;
+    timer = setTimeout(() => { timer = null; restore(); }, 400);
+  };
   document.addEventListener('yt-navigate-finish', schedule);
   document.addEventListener('visibilitychange', schedule);
+  // The player's time display and the comments change constantly; only the
+  // description and channel name matter here.
+  const watched = '#description-inline-expander, ytd-watch-metadata, #movie_player';
+  const relevant = mutation => mutation.target.nodeType === 1 && (Boolean(mutation.target.closest(watched)) ||
+    [...mutation.addedNodes].some(node => node.nodeType === 1 && (node.matches(watched) || Boolean(node.querySelector(watched)))));
   if (document.documentElement) {
-    new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(mutations => {
+      if (location.pathname === '/watch' && !document.hidden && mutations.some(relevant)) schedule();
+    }).observe(document.documentElement, { childList: true, subtree: true });
   }
   agDebug('youtube-details: active');
   schedule();

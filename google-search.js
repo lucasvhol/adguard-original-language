@@ -268,11 +268,15 @@
   document.addEventListener('click', fixLink, true);
   document.addEventListener('auxclick', fixLink, true);
 
+  // Coalesced to one pass per frame, run before that frame is painted. Hidden
+  // tabs don't render frames, so they fall back to a timer.
   let pending = false;
   const schedule = () => {
     if (pending) return;
     pending = true;
-    setTimeout(() => { pending = false; restore(); }, 120);
+    const run = () => { if (pending) { pending = false; restore(); } };
+    if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(run);
+    setTimeout(run, 150);
   };
   const relevant = mutation => {
     const el = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;

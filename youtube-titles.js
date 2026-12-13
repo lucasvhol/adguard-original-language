@@ -26,20 +26,30 @@
     'a.shortsLockupViewModelHostOutsideMetadataEndpoint',
     'a.ytp-title-link',
   ].join(',');
-  // Player end-screen links, which hold the title in a child element.
+  // Containers that hold the title in a child element, with the video link being
+  // the container itself or a link inside it.
   const cardSelector = [
-    'a.ytp-videowall-still', 'a.ytp-ce-covering-overlay',
+    'a.ytp-videowall-still', 'a.ytp-modern-videowall-still', 'a.ytp-ce-covering-overlay',
     'a.ytp-suggestion-link', 'a.ytp-autonav-endscreen-link-container',
+    'a.autonav-endscreen-cued-video-container',
+    // Videos linked from a description, and Shorts whose title sits outside the link.
+    'ytd-structured-description-video-lockup-renderer', 'ytm-shorts-lockup-view-model',
   ].join(',');
   const cardTitleSelector = [
     'span.ytp-videowall-still-info-title', 'span.ytp-modern-videowall-still-info-title',
     'div.ytp-ce-video-title', 'div.ytp-suggestion-title', 'div.ytp-autonav-endscreen-upnext-title',
+    'div.autonav-endscreen-video-title', '#title.ytd-structured-description-video-lockup-renderer',
+    '.shortsLockupViewModelHostMetadataTitle',
   ].join(',');
+  const videoLinkSelector = 'a[href*="/watch?v="], a[href*="/shorts/"]';
   // Titles of the video on the current page.
   const pageTitleSelector = [
     '#title h1 yt-formatted-string',
     'yt-shorts-video-title-view-model > h1.ytShortsVideoTitleViewModelShortsVideoTitle',
     'yt-shorts-video-title-view-model > h2 > span',
+    // The description panel header and the player's own title overlay.
+    'ytd-video-description-header-renderer #title yt-formatted-string',
+    'h2.ytPlayerOverlayVideoDetailsRendererTitle',
   ].join(',');
   const miniplayerSelector = 'ytd-miniplayer-info-bar .ytdMiniplayerInfoBarTitle';
 
@@ -55,9 +65,12 @@
   let timer;
   let pumpTimer;
   const recentRequests = [];
+  // oEmbed is a small cached JSON response. These bounds keep a fast scroll
+  // through a long feed polite without leaving visible titles waiting in line.
   const requestWindowMs = 60000;
-  const requestsPerWindow = 60;
-  const maxInFlight = 4;
+  const requestsPerWindow = 180;
+  const maxInFlight = 6;
+  const maxQueued = 150;
 
   // Titles persist in localStorage (this origin only), so reloads, new tabs and
   // repeat visits render the original before the first paint instead of waiting
@@ -105,30 +118,37 @@
   };
   load();
 
-  // Until a title is known, keep its text invisible (layout is kept) for a short
-  // while, so the translation is not painted first and then swapped. Titles that
-  // have no original, fail, or take too long are revealed unchanged.
+  // Until a title is known, keep its text invisible (layout is kept), so the
+  // translation is not painted first and then swapped. The wait is counted from
+  // when the title comes near the viewport in a visible tab, not from when it was
+  // rendered: rows rendered below the fold, and pages opened in background tabs,
+  // stay hidden until they are about to be seen and their request has had time.
+  // Titles that have no original, fail, or take too long are revealed unchanged.
   const pendingAttr = 'data-ag-original-pending';
-  const maxPendingMs = 1000;
-  const pendingSince = new Map(); // element -> time it was hidden
+  const maxPendingMs = 1200;
+  const pending = new Map(); // element -> time it came near the viewport, 0 = not yet
   const pendingFor = new WeakMap(); // element -> id it was hidden for, hidden at most once per id
   let revealTimer = null;
   const reveal = el => {
-    if (!pendingSince.delete(el)) return;
+    if (!pending.delete(el)) return;
     el.removeAttribute(pendingAttr);
   };
   const revealExpired = () => {
     revealTimer = null;
     const now = Date.now();
-    for (const [el, since] of pendingSince) if (!el.isConnected || now - since >= maxPendingMs) reveal(el);
-    if (pendingSince.size) revealTimer = setTimeout(revealExpired, 100);
+    for (const [el, nearSince] of pending) {
+      // Detached rows are revealed too, so a row YouTube moves back is never left hidden.
+      if (!el.isConnected || (!document.hidden && nearSince && now - nearSince >= maxPendingMs)) reveal(el);
+    }
+    armReveal();
   };
-  const hideUntilKnown = (el, id) => {
-    if (pendingFor.get(el) === id || pendingSince.has(el) || typeof el.setAttribute !== 'function') return;
-    pendingFor.set(el, id);
-    pendingSince.set(el, Date.now());
-    el.setAttribute(pendingAttr, '');
-    if (!revealTimer) revealTimer = setTimeout(revealExpired, 100);
+  // Polls only while a title near the viewport is waiting. Removed rows are swept by scans.
+  const armReveal = () => {
+    if (!revealTimer && [...pending.values()].some(Boolean)) revealTimer = setTimeout(revealExpired, 100);
+  };
+  const sweepDetached = () => { for (const el of pending.keys()) if (!el.isConnected) reveal(el); };
+  const markNear = el => {
+    if (pending.get(el) === 0) { pending.set(el, Date.now()); armReveal(); }
   };
   if (typeof document.createElement === 'function') {
     const style = document.createElement('style');
@@ -136,25 +156,52 @@
     (document.head || document.documentElement)?.append?.(style);
   }
 
+  const validId = id => (/^[a-zA-Z0-9_-]{11}$/.test(id || '') ? id : null);
   const getId = (href) => {
     try {
       const url = new URL(href, location.href);
       if (!/(^|\.)youtube\.com$/.test(url.hostname)) return null;
-      if (url.pathname === '/watch') {
-        const id = url.searchParams.get('v');
-        return /^[a-zA-Z0-9_-]{11}$/.test(id || '') ? id : null;
-      }
+      if (url.pathname === '/watch') return validId(url.searchParams.get('v'));
       const match = url.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{11})/);
       return match ? match[1] : null;
     } catch (_) { return null; }
   };
   // YouTube reuses row elements, so a remembered id is only valid for the same href.
   const idOfLink = (el) => {
+    if (!el) return null;
     const known = parsedLinks.get(el);
     if (known && known.href === el.href) return known.id;
     const id = getId(el.href);
     parsedLinks.set(el, { href: el.href, id });
     return id;
+  };
+  const cardId = card => idOfLink(card.matches('a[href]') ? card : card.querySelector(videoLinkSelector));
+
+  // The video of the page. During an in-app navigation YouTube renders the next
+  // page before the address bar changes, so the target announced by
+  // yt-navigate-start wins until the navigation finishes. Without it a title
+  // rendered in that gap would get the previous video's title, or none.
+  let navigatingTo = null;
+  const pageId = () => navigatingTo || getId(location.href);
+  // Shorts pre-render the next and previous reels. Each reel's own data says which
+  // video it holds; when that can't be read, only the active reel is the page's.
+  const reelId = reel => {
+    for (const data of [reel.data, reel.polymerController?.data, reel.__data?.data]) {
+      const id = validId(data?.command?.reelWatchEndpoint?.videoId) || validId(data?.videoId);
+      if (id) return id;
+    }
+    return null;
+  };
+  const pageTitleId = (el, rendered) => {
+    const reel = el.closest?.('ytd-reel-video-renderer');
+    if (reel) {
+      const own = reelId(reel);
+      if (own) return own;
+      if (!reel.hasAttribute('is-active') && document.querySelector('ytd-reel-video-renderer[is-active]')) return null;
+    }
+    // Mid-navigation the title still on screen belongs to the previous page,
+    // unless YouTube has just rendered it.
+    return navigatingTo && !rendered ? null : pageId();
   };
 
   // YouTube owns its title components. Never flatten their child DOM structure.
@@ -181,11 +228,6 @@
     agDebug('youtube-titles: restored', title);
   };
 
-  const nearViewport = (el) => {
-    const rect = el.getBoundingClientRect();
-    return rect.bottom >= -200 && rect.top <= innerHeight + 800;
-  };
-
   const fail = (id) => {
     const count = (failures.get(id)?.count || 0) + 1;
     if (count >= maxRetries) { remember(id, null, false); failures.delete(id); return; }
@@ -196,8 +238,9 @@
     setTimeout(schedule, delay);
   };
 
+  // Requests also run in background tabs, so a video opened in a new tab already
+  // has its title when the tab is shown.
   const pump = () => {
-    if (document.hidden) return;
     while (recentRequests.length && Date.now() - recentRequests[0] >= requestWindowMs) recentRequests.shift();
     while (inFlight < maxInFlight && queue.length) {
       if (recentRequests.length >= requestsPerWindow) {
@@ -219,8 +262,8 @@
           return null;
         })
         .then(data => {
-          if (!data) return;
-          if (typeof data.title === 'string' && data.title.trim()) remember(id, data.title.trim()); else remember(id, null);
+          if (data === null) { schedule(); return; } // Reveal what waited for it.
+          if (typeof data?.title === 'string' && data.title.trim()) remember(id, data.title.trim()); else remember(id, null);
           failures.delete(id);
           schedule();
         })
@@ -228,64 +271,138 @@
         .finally(() => { clearTimeout(deadline); queued.delete(id); inFlight--; pump(); });
     }
   };
-  const request = (id) => {
-    if (!id || cache.has(id) || queued.has(id)) return;
+  // Titles that just came into view go first, so a fast scroll does not leave the
+  // rows on screen waiting behind the ones already scrolled past.
+  const request = (id, urgent = false) => {
+    if (!id || cache.has(id)) return;
+    if (queued.has(id)) {
+      const at = queue.indexOf(id);
+      if (urgent && at > 0) { queue.splice(at, 1); queue.unshift(id); }
+      return;
+    }
     if (Date.now() < (failures.get(id)?.retryAt || 0)) return;
-    if (queued.size >= 80) return; // Bound initial concurrent-list workload.
+    if (queued.size >= maxQueued) {
+      if (!urgent || !queue.length) return;
+      queued.delete(queue.pop()); // Drop the stalest request.
+    }
     queued.add(id);
-    queue.push(id);
+    if (urgent) queue.unshift(id); else queue.push(id);
     pump();
+  };
+
+  // Which titles are near the viewport: an IntersectionObserver where available,
+  // which costs no layout reads on scroll, otherwise measured during scans.
+  const nearMargin = 600;
+  const near = new WeakSet();
+  const targetIds = new WeakMap(); // title element -> video id it shows
+  const watched = new Set();
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const el = entry.target;
+      if (!entry.isIntersecting) {
+        near.delete(el);
+        if (!el.isConnected) { io.unobserve(el); watched.delete(el); }
+        continue;
+      }
+      near.add(el);
+      markNear(el);
+      const id = targetIds.get(el);
+      if (id && !cache.has(id)) request(id, true);
+    }
+  }, { rootMargin: `${nearMargin}px 0px` }) : null;
+  const watch = el => {
+    if (!io || watched.has(el)) return;
+    watched.add(el);
+    io.observe(el);
+  };
+  const forgetDetached = () => {
+    for (const el of watched) if (!el.isConnected) { io.unobserve(el); watched.delete(el); }
+  };
+  const isNear = el => {
+    if (io) return near.has(el);
+    const rect = el.getBoundingClientRect();
+    return rect.bottom >= -nearMargin && rect.top <= innerHeight + nearMargin;
   };
 
   // Applies what is already known, without layout reads, so it can run inside the
   // MutationObserver callback, before the browser paints the translated text.
-  const applyKnown = (id, target) => {
+  const applyKnown = (id, target, inView = false) => {
     if (!id) return false;
-    if (!cache.has(id)) { hideUntilKnown(target, id); return false; }
+    targetIds.set(target, id);
+    if (!cache.has(id)) {
+      if (pending.has(target)) pendingFor.set(target, id);
+      else if (pendingFor.get(target) !== id && typeof target.setAttribute === 'function') {
+        pendingFor.set(target, id);
+        pending.set(target, inView || near.has(target) ? Date.now() : 0);
+        target.setAttribute(pendingAttr, '');
+        armReveal();
+      }
+      if (!inView) watch(target);
+      return false;
+    }
     const title = cache.get(id);
     if (typeof title === 'string') putTitle(target, title);
     reveal(target);
     return true;
   };
   // Known titles apply anywhere on the page; only unknown ones near the viewport are fetched.
-  const apply = (el, id, target) => {
-    if (!applyKnown(id, target) && id && nearViewport(el)) request(id);
+  const apply = (id, target) => {
+    if (!id || applyKnown(id, target)) return;
+    if (isNear(target)) { markNear(target); request(id, Boolean(io)); }
+  };
+  // The page's own video is always fetched, and its title counts as seen.
+  const applyPage = (id, target) => {
+    if (!id) return;
+    request(id, true);
+    applyKnown(id, target, true);
+  };
+
+  const applyDocumentTitle = rendered => {
+    if (navigatingTo && !rendered) return;
+    const title = cache.get(pageId());
+    if (typeof title !== 'string') return;
+    // The document title is browser tab text, not part of the video metadata.
+    const suffix = ' - YouTube';
+    const unread = /^\(\d+\+?\) /.exec(document.title)?.[0] || '';
+    const wanted = unread + title + suffix;
+    if (document.title && document.title.endsWith(suffix) && document.title !== wanted) document.title = wanted;
   };
 
   const scan = () => {
-    if (document.hidden) return;
-    const pageId = getId(location.href);
-    if (pageId) {
-      request(pageId);
-      for (const el of document.querySelectorAll(pageTitleSelector)) applyKnown(pageId, el);
-      const title = cache.get(pageId);
-      if (typeof title === 'string') {
-        // The document title is browser tab text, not part of the video metadata.
-        const suffix = ' - YouTube';
-        const unread = /^\(\d+\+?\) /.exec(document.title)?.[0] || '';
-        const wanted = unread + title + suffix;
-        if (document.title && document.title.endsWith(suffix) && document.title !== wanted) document.title = wanted;
-      }
-    }
-    for (const el of document.querySelectorAll(linkSelector)) apply(el, idOfLink(el), el);
-    for (const el of document.querySelectorAll(cardSelector)) {
-      const target = el.querySelector(cardTitleSelector);
-      if (target) apply(el, idOfLink(el), target);
+    sweepDetached();
+    if (!navigatingTo) request(pageId(), true);
+    for (const el of document.querySelectorAll(pageTitleSelector)) applyPage(pageTitleId(el, false), el);
+    applyDocumentTitle(false);
+    for (const el of document.querySelectorAll(linkSelector)) apply(idOfLink(el), el);
+    for (const card of document.querySelectorAll(cardSelector)) {
+      const target = card.querySelector(cardTitleSelector);
+      if (target) apply(cardId(card), target);
     }
     const mini = document.querySelector(miniplayerSelector);
-    if (mini) {
-      const id = document.querySelector('#movie_player')?.getVideoData?.()?.video_id;
-      if (id) { request(id); apply(mini, id, mini); }
-    }
+    if (mini) applyPage(document.querySelector('#movie_player')?.getVideoData?.()?.video_id, mini);
   };
   const schedule = () => { if (timer) return; timer = setTimeout(() => { timer = null; scan(); }, 100); };
+  document.addEventListener('yt-navigate-start', event => {
+    const detail = event.detail || {};
+    const endpoint = detail.endpoint || {};
+    navigatingTo = getId(detail.url || '') || validId(endpoint.watchEndpoint?.videoId) ||
+      validId(endpoint.reelWatchEndpoint?.videoId);
+    request(navigatingTo, true); // Fetched while YouTube loads the page.
+  });
   document.addEventListener('yt-navigate-finish', () => {
+    navigatingTo = null;
     for (const id of queue.splice(0)) queued.delete(id);
+    if (io) forgetDetached();
     schedule();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) save();
-    else { pump(); schedule(); }
+    if (document.hidden) { save(); return; }
+    // Titles seen only in a background tab get their full wait once shown.
+    const now = Date.now();
+    for (const [el, since] of pending) if (since) pending.set(el, now);
+    armReveal();
+    pump();
+    schedule();
   });
   addEventListener('pagehide', save);
   // Only title-related changes schedule scans. Ignore our own text edits.
@@ -296,14 +413,20 @@
     'ytd-playlist-panel-video-renderer', 'yt-lockup-view-model',
     'ytd-watch-metadata', 'yt-shorts-video-title-view-model',
     'ytd-miniplayer-info-bar', '.ytp-title', 'ytm-shorts-lockup-view-model',
+    'ytd-reel-video-renderer', 'ytd-video-description-header-renderer',
   ].join(',');
+  const isDocumentTitle = node => node.nodeName === 'TITLE' || node.parentNode?.nodeName === 'TITLE';
   const titleMutation = mutation => {
     if (mutation.type === 'characterData') {
       const text = mutation.target;
       return lastWritten.get(text) !== text.nodeValue &&
         Boolean(text.parentElement?.closest?.(observedTitles));
     }
-    if (mutation.type === 'attributes') return Boolean(mutation.target.matches?.(linkSelector + ',' + cardSelector));
+    if (mutation.type === 'attributes') {
+      // A Shorts reel became the active one.
+      if (mutation.attributeName === 'is-active') return mutation.target.nodeName === 'YTD-REEL-VIDEO-RENDERER';
+      return Boolean(mutation.target.matches?.(linkSelector + ',' + cardSelector));
+    }
     if (mutation.type !== 'childList' || !mutation.addedNodes.length) return false;
     if (mutation.target.nodeType === 1 &&
         mutation.target.closest?.(observedTitles)) return true;
@@ -322,15 +445,20 @@
     const card = root.closest?.(cardSelector);
     for (const el of card ? [card] : within(root, cardSelector)) {
       const target = el.querySelector(cardTitleSelector);
-      if (target) applyKnown(idOfLink(el), target);
+      if (target) applyKnown(cardId(el), target);
     }
-    const pageId = getId(location.href);
-    if (pageId) for (const el of within(root, pageTitleSelector)) applyKnown(pageId, el);
+    for (const el of within(root, pageTitleSelector)) applyPage(pageTitleId(el, true), el);
   };
   const changedRoots = mutations => {
     const roots = new Set();
+    let documentTitle = false;
+    let activated = false;
     for (const mutation of mutations) {
+      if (isDocumentTitle(mutation.target)) { documentTitle = true; continue; }
       if (!titleMutation(mutation)) continue;
+      // A reel that just became active is left to the next scan: the address bar,
+      // which names its video when the reel's data can't be read, may lag behind.
+      if (mutation.type === 'attributes' && mutation.attributeName === 'is-active') { activated = true; continue; }
       const target = mutation.type === 'characterData' ? mutation.target.parentElement : mutation.target;
       const owner = target?.closest?.(observedTitles);
       if (owner) roots.add(owner);
@@ -338,19 +466,22 @@
         for (const node of mutation.addedNodes) if (node.nodeType === 1) roots.add(node);
       } else if (target) roots.add(target);
     }
-    return roots;
+    return { roots, documentTitle, activated };
   };
   if (document.documentElement) {
     new MutationObserver(mutations => {
-      const roots = changedRoots(mutations);
+      const { roots, documentTitle, activated } = changedRoots(mutations);
+      if (documentTitle) applyDocumentTitle(true);
+      if (activated) schedule();
       if (!roots.size) return;
       for (const root of roots) applyKnownIn(root);
       schedule();
     }).observe(document.documentElement, {
-      childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['href'],
+      childList: true, characterData: true, subtree: true,
+      attributes: true, attributeFilter: ['href', 'is-active'],
     });
   }
-  addEventListener('scroll', schedule, { passive: true });
+  if (!io) addEventListener('scroll', schedule, { passive: true });
   agDebug('youtube-titles: active');
   schedule();
 })();

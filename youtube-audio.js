@@ -112,12 +112,16 @@
     }
   }
 
-  const schedule = () => {
+  const schedule = (delay = 350) => {
     if (timer) return;
-    timer = setTimeout(() => { timer = null; run(); }, 350);
+    timer = setTimeout(() => { timer = null; run(); }, delay);
   };
+  // Once the current video is resolved, page activity (the time display, comments)
+  // only needs an occasional check for a video changed without a navigation event.
+  const onMutation = () => schedule(lastHandledVideoId && poll === null ? 2000 : 350);
   document.addEventListener('yt-navigate-finish', () => {
     generation++;
+    if (timer) { clearTimeout(timer); timer = null; }
     waitingVideoId = null;
     if (busy) retryRequested = true;
     stopPolling();
@@ -125,7 +129,7 @@
     schedule();
   });
   if (document.documentElement) {
-    new MutationObserver(schedule).observe(document.documentElement,
+    new MutationObserver(onMutation).observe(document.documentElement,
       { childList: true, subtree: true });
   }
   // Some player updates do not produce DOM mutations. Stops once the video is resolved.
