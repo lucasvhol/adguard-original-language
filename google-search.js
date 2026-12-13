@@ -114,18 +114,60 @@
       return slug.charAt(0).toUpperCase() + slug.slice(1);
     } catch (_) { return null; }
   };
-  const fixReddit = card => {
-    for (const link of card.querySelectorAll('a[href*="reddit.com"]')) {
-      if (protectedNode(link)) continue;
-      const original = translatedReddit(link.href);
-      if (original) link.href = original;
-      const heading = link.querySelector('h3') || link.closest('h3');
-      const title = heading && slugTitle(link, heading);
-      if (!title) continue;
-      heading.title = heading.textContent.trim();
-      heading.textContent = title; // Matches its slug now, so this runs once.
-      agDebug('google-search: Reddit title from URL', title);
+  // While the page is still loading, the parser may not have finished the title
+  // text yet. Once anything in the card follows the heading (the snippet does),
+  // the heading is complete.
+  const parsed = (heading, card) => {
+    if (document.readyState !== 'loading') return true;
+    for (let node = heading; node && node !== card; node = node.parentNode) {
+      if (node.nextSibling) return true;
     }
+    return false;
+  };
+  const fixRedditLink = link => {
+    if (link.nodeType !== 1 || !link.matches('a[href*="reddit.com"]') || protectedNode(link)) return;
+    const card = link.closest(cards);
+    if (!card || !eligible(card)) return;
+    const original = translatedReddit(link.href);
+    if (original) link.href = original;
+    const heading = link.querySelector('h3') || link.closest('h3');
+    if (!heading || !parsed(heading, card)) return;
+    const title = slugTitle(link, heading);
+    if (!title) return;
+    heading.title = heading.textContent.trim();
+    heading.textContent = title; // Matches its slug now, so this runs once.
+    agDebug('google-search: Reddit title from URL', title);
+  };
+  const fixReddit = card => {
+    for (const link of card.querySelectorAll('a[href*="reddit.com"]')) fixRedditLink(link);
+  };
+  // No-flash path: MutationObserver callbacks run as microtasks, before the
+  // browser paints, so titles are swapped as the parser inserts them. The slug
+  // is in the page, so no waiting or hiding is needed. Only the changed nodes
+  // and their surroundings are looked at, with no layout reads.
+  const redditSelector = 'a[href*="reddit.com"]';
+  const fixRedditIn = node => {
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el) return;
+    const link = el.closest(redditSelector);
+    if (link) { fixRedditLink(link); return; }
+    // A later sibling arrived: the heading before it in the same card is complete.
+    const card = el.closest(cards);
+    if (card) { fixReddit(card); return; }
+    if (node.nodeType === 1) for (const inner of el.querySelectorAll(redditSelector)) fixRedditLink(inner);
+  };
+  const watchReddit = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    for (const link of root.querySelectorAll(redditSelector)) fixRedditLink(link);
+    new MutationObserver(mutations => {
+      if (!isSearch()) return;
+      for (const mutation of mutations) {
+        if (mutation.type === 'characterData' || mutation.type === 'attributes') { fixRedditIn(mutation.target); continue; }
+        for (const node of mutation.addedNodes) fixRedditIn(node);
+      }
+    }).observe(root, { childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ['href'] });
   };
 
   // Restore only our own changes when a result disappears or is reused.
@@ -248,6 +290,7 @@
     }).observe(root, { childList: true, subtree: true, attributes: true,
       attributeFilter: ['style', 'hidden', 'href', 'class', 'id', 'data-attrid'] });
   };
+  watchReddit();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
   window.addEventListener('pageshow', schedule);
