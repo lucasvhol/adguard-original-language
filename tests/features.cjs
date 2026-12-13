@@ -171,10 +171,16 @@ async function testSearchReddit() {
   assert.equal(get('ai').href, thread + '?tl=pt-br', 'AI citations are left alone');
   assert.equal(get('ai').h3.textContent, pt);
   assert.equal(dom.window.location.href, 'https://www.google.com.br/search?q=tim+sweeney+csam', 'The search is never changed');
-  // Google re-renders the card with the translated title again.
+  // Google re-renders the card with the translated title again: fixed before
+  // the next paint (same microtask checkpoint), not after a timer.
   get('plain').h3.textContent = pt;
-  await sleep(300);
-  assert.equal(get('plain').h3.textContent, fixed);
+  await Promise.resolve();
+  assert.equal(get('plain').h3.textContent, fixed, 'Re-render fixed before paint');
+  // A result added later (more results, infinite scroll) is fixed the same way.
+  document.querySelector('#rso').insertAdjacentHTML('beforeend', card('late', thread + '?tl=pt-br'));
+  await Promise.resolve();
+  assert.equal(get('late').h3.textContent, fixed, 'New result fixed before paint');
+  assert.equal(get('late').href, thread);
   dom.window.close();
 }
 
