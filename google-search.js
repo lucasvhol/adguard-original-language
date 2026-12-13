@@ -67,15 +67,16 @@
   };
 
   // Reddit machine-translates threads itself and serves them at ?tl=<lang> URLs
-  // with hreflang alternates, so Google indexes the translated copy and shows it
-  // to users in that language. The title and snippet are Reddit's translation,
-  // not Google's, so no "See original" toggle exists and the original text is
-  // not in the page. Two steps:
+  // with hreflang alternates, so Google shows the translated title and snippet
+  // to users in that language, sometimes linking the plain thread URL. There is
+  // no "See original" toggle and the original text is not in the page. Google's
+  // -inurl: operator can't exclude them either: it treats "tl=" as a search term
+  // and the results change completely. What the page does hold is Reddit's URL
+  // slug, which is built from the original title. So:
   //  1. Strip tl from organic Reddit result links (hover, copy and click).
-  //  2. Search again once with Google's -inurl:?tl= operator, which drops the
-  //     translated copies so Google shows the original-language thread instead.
-  //     Done once per query per tab: deleting the operator keeps it deleted.
-  const redditToken = '-inurl:?tl=';
+  //  2. When the title shares few words with its slug, show the slug as the
+  //     title. It is lowercase and unpunctuated, and the translated title stays
+  //     available as a tooltip. The snippet can't be recovered and is left as is.
   const isReddit = host => host === 'reddit.com' || host.endsWith('.reddit.com');
   // Google sometimes wraps result links in /url?q=<target>.
   const target = href => {
@@ -91,59 +92,40 @@
       return url.href;
     } catch (_) { return null; }
   };
-  // Google can also link the plain thread URL while showing the translated
-  // title (seen on google.com.br, Dec 2026). Reddit's URL slug is built from
-  // the original title, so a title that shares few words with its own slug is
-  // a translation. Short slugs (e.g. non-Latin titles) give no signal.
   const words = text => text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/['’]/g, '').split(/[^a-z0-9]+/).filter(word => word.length >= 3);
-  const translatedTitle = link => {
+  // Returns the slug as a title when the shown title is a translation of it.
+  // Short slugs (e.g. non-Latin titles) give no signal.
+  const slugTitle = (link, heading) => {
     try {
       const url = target(link.href);
-      const slug = isReddit(url.hostname) && url.pathname.match(/^\/r\/[^/]+\/comments\/[a-z0-9]+\/([^/]+)/i);
-      if (!slug) return false;
-      const slugWords = new Set(words(decodeURIComponent(slug[1]).replace(/_/g, ' ')));
-      const title = ((link.querySelector('h3') || link.closest('h3'))?.textContent || '').trim();
+      const match = isReddit(url.hostname) && url.pathname.match(/^\/r\/[^/]+\/comments\/[a-z0-9]+\/([^/]+)/i);
+      if (!match) return null;
+      const slug = decodeURIComponent(match[1]).replace(/_/g, ' ').trim();
+      const slugWords = new Set(words(slug));
+      const title = heading.textContent.trim();
       const cut = /(?:\.\.\.|…)$/.test(title);
       const titleWords = words(title.replace(/(?:\.\.\.|…)$/, ''));
       if (cut) titleWords.pop(); // The last word may be cut off.
       const unique = new Set(titleWords);
-      if (slugWords.size < 3 || unique.size < 3) return false;
+      if (slugWords.size < 3 || unique.size < 3) return null;
       const shared = [...unique].filter(word => slugWords.has(word)).length;
-      return shared / Math.min(slugWords.size, unique.size) < 0.6;
-    } catch (_) { return false; }
+      if (shared / Math.min(slugWords.size, unique.size) >= 0.6) return null;
+      return slug.charAt(0).toUpperCase() + slug.slice(1);
+    } catch (_) { return null; }
   };
-  const fixRedditLinks = card => {
-    let found = false;
+  const fixReddit = card => {
     for (const link of card.querySelectorAll('a[href*="reddit.com"]')) {
       if (protectedNode(link)) continue;
       const original = translatedReddit(link.href);
-      if (original) { found = true; link.href = original; }
-      if ((link.querySelector('h3') || link.closest('h3')) && translatedTitle(link)) found = true;
+      if (original) link.href = original;
+      const heading = link.querySelector('h3') || link.closest('h3');
+      const title = heading && slugTitle(link, heading);
+      if (!title) continue;
+      heading.title = heading.textContent.trim();
+      heading.textContent = title; // Matches its slug now, so this runs once.
+      agDebug('google-search: Reddit title from URL', title);
     }
-    return found;
-  };
-  const refineKey = 'agOriginalRedditRefined';
-  // Only right after load: never reload under a user who is already scrolling
-  // through results or has opened more of them.
-  const refineUntil = Date.now() + 3000;
-  const refineSearch = () => {
-    if (Date.now() > refineUntil) return;
-    const url = new URL(location.href);
-    const q = url.searchParams.get('q');
-    if (!q || q.includes(redditToken)) return;
-    let refined = [];
-    try {
-      refined = JSON.parse(sessionStorage.getItem(refineKey) || '[]');
-      if (!Array.isArray(refined)) refined = [];
-      if (refined.includes(q)) return; // Already refined once; the user removed it.
-      refined = [...refined, q].slice(-50);
-      sessionStorage.setItem(refineKey, JSON.stringify(refined));
-    } catch (_) { return; } // Without the guard, never risk a reload loop.
-    url.searchParams.set('q', q + ' ' + redditToken);
-    url.searchParams.delete('start'); // Results shift once translated copies drop out.
-    agDebug('google-search: excluding Reddit machine translations');
-    location.replace(url.href);
   };
 
   // Restore only our own changes when a result disappears or is reused.
@@ -186,10 +168,9 @@
     const desired = new Map();
     if (!isSearch()) { reconcile(desired); return; }
     let count = 0;
-    let reddit = false;
     for (const card of document.querySelectorAll('#search .MjjYud, #search [data-dsrp], #rso .MjjYud, #rso [data-dsrp]')) {
       if (!eligible(card)) continue;
-      if (fixRedditLinks(card)) reddit = true;
+      fixReddit(card);
       if (showOriginal(card)) { count++; continue; }
       const parents = new Set(Array.from(card.querySelectorAll('.uIV6Ge'))
         .filter(block => block.closest(cards) === card && !protectedNode(block))
@@ -226,7 +207,6 @@
     }
     reconcile(desired);
     if (count) agDebug('google-search: verified organic results', count);
-    if (reddit) refineSearch();
   };
 
   // Only rewrite an identified organic title on activation, never citation links.
