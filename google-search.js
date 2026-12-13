@@ -66,6 +66,62 @@
     return true;
   };
 
+  // Reddit machine-translates threads itself and serves them at ?tl=<lang> URLs
+  // with hreflang alternates, so Google indexes the translated copy and shows it
+  // to users in that language. The title and snippet are Reddit's translation,
+  // not Google's, so no "See original" toggle exists and the original text is
+  // not in the page. Two steps:
+  //  1. Strip tl from organic Reddit result links (hover, copy and click).
+  //  2. Search again once with Google's -inurl:?tl= operator, which drops the
+  //     translated copies so Google shows the original-language thread instead.
+  //     Done once per query per tab: deleting the operator keeps it deleted.
+  const redditToken = '-inurl:?tl=';
+  const isReddit = host => host === 'reddit.com' || host.endsWith('.reddit.com');
+  const translatedReddit = href => {
+    try {
+      let url = new URL(href, location.href);
+      if (/^www\.google\./.test(url.hostname) && url.pathname === '/url') {
+        url = new URL(url.searchParams.get('q') || url.searchParams.get('url') || '');
+      }
+      if (!['http:', 'https:'].includes(url.protocol) || !isReddit(url.hostname) || !url.searchParams.has('tl')) return null;
+      url.searchParams.delete('tl');
+      return url.href;
+    } catch (_) { return null; }
+  };
+  const fixRedditLinks = card => {
+    let found = false;
+    for (const link of card.querySelectorAll('a[href*="tl"]')) {
+      if (protectedNode(link)) continue;
+      const original = translatedReddit(link.href);
+      if (!original) continue;
+      found = true;
+      link.href = original;
+    }
+    return found;
+  };
+  const refineKey = 'agOriginalRedditRefined';
+  // Only right after load: never reload under a user who is already scrolling
+  // through results or has opened more of them.
+  const refineUntil = Date.now() + 3000;
+  const refineSearch = () => {
+    if (Date.now() > refineUntil) return;
+    const url = new URL(location.href);
+    const q = url.searchParams.get('q');
+    if (!q || q.includes(redditToken)) return;
+    let refined = [];
+    try {
+      refined = JSON.parse(sessionStorage.getItem(refineKey) || '[]');
+      if (!Array.isArray(refined)) refined = [];
+      if (refined.includes(q)) return; // Already refined once; the user removed it.
+      refined = [...refined, q].slice(-50);
+      sessionStorage.setItem(refineKey, JSON.stringify(refined));
+    } catch (_) { return; } // Without the guard, never risk a reload loop.
+    url.searchParams.set('q', q + ' ' + redditToken);
+    url.searchParams.delete('start'); // Results shift once translated copies drop out.
+    agDebug('google-search: excluding Reddit machine translations');
+    location.replace(url.href);
+  };
+
   // Restore only our own changes when a result disappears or is reused.
   const applied = new Map();
   const snapshot = el => ({ display: el.style.getPropertyValue('display'),
@@ -106,8 +162,10 @@
     const desired = new Map();
     if (!isSearch()) { reconcile(desired); return; }
     let count = 0;
+    let reddit = false;
     for (const card of document.querySelectorAll('#search .MjjYud, #search [data-dsrp], #rso .MjjYud, #rso [data-dsrp]')) {
       if (!eligible(card)) continue;
+      if (fixRedditLinks(card)) reddit = true;
       if (showOriginal(card)) { count++; continue; }
       const parents = new Set(Array.from(card.querySelectorAll('.uIV6Ge'))
         .filter(block => block.closest(cards) === card && !protectedNode(block))
@@ -144,12 +202,18 @@
     }
     reconcile(desired);
     if (count) agDebug('google-search: verified organic results', count);
+    if (reddit) refineSearch();
   };
 
   // Only rewrite an identified organic title on activation, never citation links.
   const fixLink = event => {
     if (!isSearch()) return;
     const link = event.target?.closest?.('a[href]');
+    const card = link?.closest(cards);
+    if (link && card && eligible(card) && !protectedNode(link)) {
+      const reddit = translatedReddit(link.href);
+      if (reddit) { link.href = reddit; return; }
+    }
     const block = link?.closest('.uIV6Ge');
     if (!block || titleLink(block) !== link || !eligible(block.closest(cards)) || protectedNode(link)) return;
     const original = getOriginalUrl(link.href);

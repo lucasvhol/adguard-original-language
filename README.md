@@ -15,7 +15,7 @@ No additional browser extension is needed beyond a compatible AdGuard installati
 | **Google Search** | Restores original search result titles and descriptions when available, on all Google country domains. |
 | **Google AI (optional variant)** | Hides AI Overviews and AI Mode buttons. Only in the "no AI" variant or the separate Hide Google AI list. |
 | **YouTube** | Attempts to restore original video titles (feeds, Shorts, player, end screen, miniplayer) and automatically select original audio tracks, including on Shorts. |
-| **Reddit** | Removes translation parameters from Reddit links, including while browsing inside the site. |
+| **Reddit** | Removes translation parameters from Reddit links, including while browsing inside the site and in Google results. Searches showing Reddit's machine-translated threads are re-run once without them. |
 | **Google Translate** | Redirects translated pages, including `*.translate.goog` addresses, to the original website. |
 | **Microsoft Learn** | Opens the original English page instead of a machine-translated one. Human-translated pages are left alone. |
 | **YouTube details** | Optionally restores video descriptions and channel names. |
@@ -135,6 +135,7 @@ The filter does not translate content itself. Its purpose is to preserve the lan
 - **YouTube:** Original titles and audio selection are experimental. Subtitles, thumbnails, chapters, and mobile-specific interfaces are not fully supported. Descriptions and channel names need the optional filter.
 - **Google Search:** On the current layout, the filter clicks Google's own "See original" control once per translated organic result. "Show translation" still works if you want it back. Only verified organic result pairs are restored. AI Mode, known AI Overview containers, and unrelated links are left untouched. A translated title without an original counterpart opens the original URL on activation when confidently identified. Unrecognized layouts are left unchanged.
 - **Reddit:** The filter removes translation parameters from URLs but does not change Reddit account preferences.
+- **Reddit in Google Search:** Reddit translates threads itself and Google indexes those `?tl=` copies, so the translated title is all the results page contains. When one appears, the search is run again once with `-inurl:?tl=` added to the query, which makes Google list the original thread instead. The operator stays visible in the search box. Delete it and search again to keep the translated results: the filter does not re-add it to the same query in that tab. Result links to Reddit always open the original thread.
 - **Social sites:** Optional restoration relies on visible interface controls and may be affected by website updates. It only recognizes a set list of "Show original" labels.
 - **Google Translate:** Translated pages redirect to the original site, including when translation was requested manually, unless you use [`#keep-translation`](#keeping-a-translated-page).
 - **Microsoft Learn:** Only pages that Learn marks as machine-translated (`ms.translationtype` = `MT`) are redirected to `en-us`. Use [`#keep-translation`](#keeping-a-translated-page) to read the translation.
