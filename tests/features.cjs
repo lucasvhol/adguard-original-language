@@ -664,12 +664,13 @@ function testDebugIsOptIn() {
   assert.match(logs[0][0], /Original Language \d+\.\d+\.\d+/);
 }
 
-function userscriptRun(hostname, enableOptional = false, disabled = null) {
+function userscriptRun(hostname, enableOptional = false, disabled = null, settings = {}) {
   let source = read('original-language.user.js');
   if (enableOptional) source = source.replace('const ENABLE_OPTIONAL = false', 'const ENABLE_OPTIONAL = true');
   const window = { addEventListener() {} };
   const url = `https://${hostname}/search?q=x`;
-  vm.runInNewContext(source, { window, URL, localStorage: { getItem: key => key === 'agOriginalLanguageDisabled:' + disabled ? '1' : null }, location: { hostname, pathname: '/search', href: url, replace() {} },
+  const getItem = key => key === 'agOriginalLanguageDisabled:' + disabled ? '1' : (settings[key] ?? null);
+  vm.runInNewContext(source, { window, URL, localStorage: { getItem }, location: { hostname, pathname: '/search', href: url, replace() {} },
     document: { readyState: 'complete', addEventListener() {}, querySelectorAll: () => [], querySelector: () => null },
     history: {}, addEventListener() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, MutationObserver: class { observe() {} } });
   return Object.keys(window).filter(key => key.startsWith('__ag')).sort();
@@ -677,7 +678,14 @@ function userscriptRun(hostname, enableOptional = false, disabled = null) {
 
 function testUserscript() {
   const source = read('original-language.user.js');
-  assert.match(source, /@grant\s+none/);
+  const header = source.slice(0, source.indexOf('// ==/UserScript=='));
+  assert.match(header, /@grant\s+none\n/);
+  assert.equal(header.match(/@grant/g).length, 1, 'Any GM_* grant moves Tampermonkey into an isolated sandbox');
+  assert.match(header, /@inject-into\s+page\n/, 'Violentmonkey must run in the page world');
+  assert.match(header, /@sandbox\s+raw\n/, 'Tampermonkey must run in the page world');
+  assert.match(header, /@run-at\s+document-start\n/);
+  assert.deepEqual(userscriptRun('x.com', false, null, { 'agOriginalLanguage:optional': '1' }), ['__agSocialOriginalsInstalled'],
+    'Optional modules can be enabled from localStorage, which survives updates');
   assert.match(source, /@match\s+\*:\/\/www\.google\.com\.br\/\*/);
   assert.match(source, /@match\s+\*:\/\/\*\.translate\.goog\/\*/);
   assert.ok(source.includes(`@version      ${read('original-language-adguard.txt').match(/! Version: (.+)/)[1]}`));
