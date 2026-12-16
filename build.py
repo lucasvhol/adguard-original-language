@@ -9,7 +9,7 @@ import re
 import sys
 
 ROOT = Path(__file__).parent
-VERSION = '0.6.0'
+VERSION = '0.6.1'
 REPO = 'https://github.com/lucasvhol/adguard-original-language'
 RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
 
@@ -207,10 +207,13 @@ def userscript() -> str:
         '// @run-at       document-start',
         # Several modules call page-owned APIs (YouTube's player methods on
         # #movie_player, Reddit's history.pushState), which are invisible from an
-        # isolated content-script world. Keep @grant none and force the page world:
-        # @inject-into for Violentmonkey, @sandbox for Tampermonkey.
+        # isolated content-script world. Keep @grant none and prefer the page world.
+        # Violentmonkey: `auto`, not `page`. With `page`, Firefox sites whose CSP
+        # forbids inline scripts (Google, YouTube) get no injection at all; `auto`
+        # falls back to the content world there, where everything except the
+        # player and history hooks still works.
         '// @grant        none',
-        '// @inject-into  page',
+        '// @inject-into  auto',
         '// @sandbox      raw',
         *[f'// @match        {pattern}' for pattern in match_patterns(domains)],
         '// ==/UserScript==',
