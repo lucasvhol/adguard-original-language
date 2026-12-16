@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True  # Keep the repository free of __pycache__.
 
 import build  # noqa: E402  (needs the repository root on sys.path)
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 FILENAME = 'original-language-experimental-adguard.txt'
 OUT = HERE / 'filters'
 # Modules are declared in build.py's MODULES manifest with group='experimental'.
@@ -25,9 +25,9 @@ MODULES = [module for module in build.MODULES if module.group == 'experimental']
 
 def experimental_filter() -> str:
     lines = [
-        '! Title: Original Language — EXPERIMENTAL add-ons',
+        f'! Title: {build.NAME} — EXPERIMENTAL add-ons',
         '! Description: Experimental ideas from other anti-translation extensions, reimplemented. '
-        'Use together with a main Original Language filter; nothing here duplicates it.',
+        f'Use together with a main {build.NAME} filter; nothing here duplicates it.',
         f'! Version: {VERSION}',
         '! Expires: 1 day',
         f'! Homepage: {build.REPO}/tree/main/experimental',

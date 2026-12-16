@@ -18,10 +18,16 @@ import sys
 ROOT = Path(__file__).parent
 SRC = ROOT / 'src'
 OUT = ROOT / 'filters'
-VERSION = '0.7.0'
-REPO = 'https://github.com/lucasvhol/adguard-original-language'
-RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
+VERSION = '0.8.0'
+NAME = 'Untranslate Web'
+# The only place the repository is named. GitHub redirects renamed repositories,
+# raw.githubusercontent.com included, but new installs should use the current name.
+GITHUB_REPO = 'lucasvhol/untranslate-web'
+REPO = f'https://github.com/{GITHUB_REPO}'
+RAW = f'https://raw.githubusercontent.com/{GITHUB_REPO}/main'
 RAW_FILTERS = f'{RAW}/filters'
+# File names stay as they were: they are part of every existing subscription URL.
+USERSCRIPT = 'original-language.user.js'
 
 # Subscription URLs are permanent: raw.githubusercontent.com cannot redirect and AdGuard
 # ignores list-level redirect headers. Renaming or moving an output breaks every
@@ -188,7 +194,7 @@ def main_filter(no_ai: bool = False) -> str:
         *no_ai_rules(),
     ] if no_ai else []
     return '\n'.join([
-        f'! Title: Original Language — {title}',
+        f'! Title: {NAME} — {title}',
         '! Description: Prefer original Google results, bypass translated pages, strip Reddit tl, restore YouTube titles/audio (best effort).' + ai_note,
         f'! Version: {VERSION}',
         '! Expires: 3 days',
@@ -221,7 +227,7 @@ def main_filter(no_ai: bool = False) -> str:
 
 def optional_filter() -> str:
     return '\n'.join([
-        '! Title: Original Language — OPTIONAL Social & YouTube Details (Experimental)',
+        f'! Title: {NAME} — OPTIONAL Social & YouTube Details (Experimental)',
         '! Description: Best-effort click of labeled original-language buttons on social sites, and YouTube description/channel name restoration. NOT enabled in the main filter.',
         f'! Version: {VERSION}',
         '! Expires: 3 days',
@@ -241,7 +247,7 @@ def module_filters() -> dict[str, str]:
             continue
         filename, title, description = module.subscription
         outputs[filename] = '\n'.join([
-            f'! Title: Original Language — {title}',
+            f'! Title: {NAME} — {title}',
             f'! Description: {description}',
             f'! Version: {VERSION}',
             '! Expires: 3 days',
@@ -254,7 +260,7 @@ def module_filters() -> dict[str, str]:
             module.script_rule(),
         ]) + '\n'
     outputs['google-no-ai.txt'] = '\n'.join([
-        '! Title: Original Language — Hide Google AI',
+        f'! Title: {NAME} — Hide Google AI',
         '! Description: Hide Google AI Overviews and AI Mode entry points. Cosmetic rules only.',
         f'! Version: {VERSION}',
         '! Expires: 3 days',
@@ -268,69 +274,85 @@ def module_filters() -> dict[str, str]:
     return outputs
 
 
+UBLOCK = {False: 'ublock-origin.txt', True: 'ublock-origin-no-ai.txt'}
+
+
+def ublock_filter(no_ai: bool = False) -> str:
+    """uBlock Origin cannot run custom JavaScript, so this list only holds the network and
+    cosmetic rules of the manifest. Pair it with the userscript for everything else."""
+    modules = [m for m in MODULES if (m.group == 'main' or (no_ai and m.id == 'google-no-ai')) and (m.network or m.css)]
+    rules = []
+    for module in modules:
+        rules += ['!', f'! {module.site}: {module.label}', *module.network, *module.cosmetic_rules()]
+    assert not any('#%#' in r or '#@%#' in r for r in rules), 'AdGuard script rules do not work in uBlock Origin'
+    title = 'uBlock Origin (no AI)' if no_ai else 'uBlock Origin'
+    return '\n'.join([
+        f'! Title: {NAME} — {title}',
+        '! Description: The parts of Untranslate Web that uBlock Origin can run: Reddit ?tl= removal'
+        + (' and hiding Google AI Overviews and AI Mode.' if no_ai else '.')
+        + ' Install the userscript for Google, YouTube and the rest.',
+        f'! Version: {VERSION}',
+        '! Expires: 3 days',
+        f'! Homepage: {REPO}',
+        *rules,
+    ]) + '\n'
+
+
+USERSCRIPT_GRANTS = ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest']
+
+
+def userscript_module(module: Module) -> str:
+    """One module of the userscript, guarded by its sites and its saved on/off setting."""
+    condition = f'on({json.dumps(list(module.domains))}) && enabled({json.dumps(module.id)})'
+    if module.source:
+        body = compile_code(module.source)
+    else:
+        css = ',\n'.join(module.css) + ' { display: none !important; }'
+        body = (f'const style = document.createElement("style"); style.textContent = {json.dumps(css)}; '
+                '(document.head || document.documentElement).append(style);')
+    return f'  // {module.id} ({module.group})\n  if ({condition}) {{ {body} }}'
+
+
 def userscript() -> str:
-    modules = [
-        (REDDIT, 'reddit-links.js', False),
-        (GOOGLE_DOMAINS, 'google-search.js', False),
-        (PROXIES, 'google-proxy.js', False),
-        (LEARN, 'microsoft-learn.js', False),
-        (YOUTUBE_WWW, 'youtube-titles.js', False),
-        (YOUTUBE_ALL, 'youtube-audio.js', False),
-        (SOCIAL, 'social-originals.js', True),
-        (YOUTUBE_WWW, 'youtube-details.js', True),
-    ]
-    domains = list(dict.fromkeys(d for module in modules for d in module[0]))
+    """Every module in one script; the settings panel decides which ones run."""
+    domains = list(dict.fromkeys(d for module in MODULES for d in module.domains))
+    manifest = [{'id': m.id, 'site': m.site, 'label': m.label, 'group': m.group, 'enabled': m.default} for m in MODULES]
+    runtime = (SRC / 'userscript' / 'runtime.js').read_text(encoding='utf-8').replace('__VERSION__', VERSION)
     lines = [
         '// ==UserScript==',
-        '// @name         Original Language',
-        '// @namespace    https://github.com/lucasvhol/adguard-original-language',
+        f'// @name         {NAME}',
+        f'// @namespace    {REPO}',
         f'// @version      {VERSION}',
-        '// @description  Stop unwanted automatic translation on Google, YouTube, Reddit and social sites.',
+        '// @description  Stop automatic translation on Google, YouTube, Reddit, Microsoft Learn and social sites. Settings in the userscript menu.',
         f'// @homepageURL  {REPO}',
-        f'// @updateURL    {RAW_FILTERS}/original-language.user.js',
-        f'// @downloadURL  {RAW_FILTERS}/original-language.user.js',
+        f'// @updateURL    {RAW_FILTERS}/{USERSCRIPT}',
+        f'// @downloadURL  {RAW_FILTERS}/{USERSCRIPT}',
         f'// @supportURL   {REPO}/issues',
         f'// @icon         {RAW}/assets/icon.svg',
         '// @license      MIT',
         '// @run-at       document-start',
         # Several modules call page-owned APIs (YouTube's player methods on
-        # #movie_player, Reddit's history.pushState), which are invisible from an
-        # isolated content-script world. Keep @grant none and prefer the page world.
-        # Violentmonkey: `auto`, not `page`. With `page`, Firefox sites whose CSP
-        # forbids inline scripts (Google, YouTube) get no injection at all; `auto`
-        # falls back to the content world there, where everything except the
-        # player and history hooks still works.
-        '// @grant        none',
+        # #movie_player, Reddit's history.pushState), so the script must run in the
+        # page world even though it uses GM_* APIs:
+        #   Tampermonkey: @sandbox raw = MAIN_WORLD (falls back if CSP blocks it).
+        #   Violentmonkey: @inject-into auto = page, or content where CSP blocks it.
+        #   ScriptCat: injects into the page by default and ignores `auto`.
+        *[f'// @grant        {grant}' for grant in USERSCRIPT_GRANTS],
+        '// @connect      www.youtube.com',
         '// @inject-into  auto',
         '// @sandbox      raw',
         *[f'// @match        {pattern}' for pattern in match_patterns(domains)],
         '// ==/UserScript==',
         '',
-        '// Generated by build.py. Edit the source files, not this file.',
+        '// Generated by build.py. Edit src/, experimental/src/ and the MODULES list in build.py, not this file.',
+        '// Settings: open the userscript manager menu on any supported site and choose "Settings".',
         '(() => {',
         "  'use strict';",
-        '  const stored = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };',
-        '  // Settings live in the site\'s localStorage so they survive script updates:',
-        '  //   localStorage.setItem("agOriginalLanguage:optional", "1")  experimental social and YouTube details',
-        '  //   localStorage.setItem("agOriginalLanguage:no-ai", "1")     hide Google AI Overviews and AI Mode',
-        '  // Editing the constants below also works, but an update resets them.',
-        '  const ENABLE_OPTIONAL = false || stored("agOriginalLanguage:optional") === "1";',
-        '  const BLOCK_GOOGLE_AI = false || stored("agOriginalLanguage:no-ai") === "1";',
-        '  const enabled = name => stored("agOriginalLanguageDisabled:" + name) !== "1";',
-        '  const on = domains => domains.some(domain => location.hostname === domain || location.hostname.endsWith(`.${domain}`));',
+        f'  const AG_MODULES = {json.dumps(manifest)};',
+        *[f'  {line}' if line else '' for line in runtime.splitlines()],
+        *[userscript_module(module) for module in MODULES],
+        '})();',
     ]
-    for module_domains, filename, optional in modules:
-        condition = f'on({json.dumps(module_domains)}) && enabled({json.dumps(filename.removesuffix(".js"))})'
-        if optional:
-            condition = f'ENABLE_OPTIONAL && {condition}'
-        lines.append(f'  // {filename}')
-        lines.append(f'  if ({condition}) {{ {compile_code(filename)} }}')
-    css = ',\n'.join(GOOGLE_AI_SELECTORS) + ' { display: none !important; }'
-    lines.append('  // Google AI (BLOCK_GOOGLE_AI)')
-    lines.append(f'  if (BLOCK_GOOGLE_AI && on({json.dumps(GOOGLE_DOMAINS)}) && enabled("google-no-ai")) {{ '
-                 f'const style = document.createElement("style"); style.textContent = {json.dumps(css)}; '
-                 '(document.head || document.documentElement).append(style); }')
-    lines.append('})();')
     return '\n'.join(lines) + '\n'
 
 
@@ -365,7 +387,9 @@ def build_outputs() -> dict[Path, str]:
         'original-language-adguard.txt': main_filter(),
         'original-language-no-ai-adguard.txt': main_filter(no_ai=True),
         'optional-social-originals.txt': optional_filter(),
-        'original-language.user.js': userscript(),
+        USERSCRIPT: userscript(),
+        UBLOCK[False]: ublock_filter(),
+        UBLOCK[True]: ublock_filter(no_ai=True),
         **module_filters(),
     }
     return {OUT / name: content for name, content in filters.items()}

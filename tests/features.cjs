@@ -708,42 +708,120 @@ function testDebugIsOptIn() {
   assert.equal(logs.length, 0, 'Silent by default');
   run({ getItem: () => '1' });
   assert.equal(logs.length, 1);
-  assert.match(logs[0][0], /Original Language \d+\.\d+\.\d+/);
+  assert.match(logs[0][0], /Untranslate Web \d+\.\d+\.\d+/);
 }
 
-function userscriptRun(hostname, enableOptional = false, disabled = null, settings = {}) {
-  let source = read('original-language.user.js');
-  if (enableOptional) source = source.replace('const ENABLE_OPTIONAL = false', 'const ENABLE_OPTIONAL = true');
+// Runs the userscript with stubbed browser globals. `gm` is the saved settings object
+// (undefined = manager without GM_* APIs); `local` holds legacy localStorage keys.
+function userscriptRun(hostname, { local = {}, gm } = {}) {
+  const source = read('original-language.user.js');
   const window = { addEventListener() {} };
   const url = `https://${hostname}/search?q=x`;
-  const getItem = key => key === 'agOriginalLanguageDisabled:' + disabled ? '1' : (settings[key] ?? null);
-  vm.runInNewContext(source, { window, URL, localStorage: { getItem }, location: { hostname, pathname: '/search', href: url, replace() {} },
-    document: { readyState: 'complete', addEventListener() {}, querySelectorAll: () => [], querySelector: () => null },
-    history: {}, addEventListener() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, MutationObserver: class { observe() {} } });
+  const context = { window, URL, localStorage: { getItem: key => local[key] ?? null }, location: { hostname, pathname: '/search', href: url, replace() {} },
+    document: { readyState: 'complete', documentElement: { nodeType: 9, querySelectorAll: () => [] }, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null },
+    history: {}, addEventListener() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, MutationObserver: class { observe() {} } };
+  if (gm !== undefined) Object.assign(context, { GM_getValue: (key, fallback) => (key === 'settings' && gm !== null ? gm : fallback), GM_setValue() {} });
+  vm.runInNewContext(source, context);
   return Object.keys(window).filter(key => key.startsWith('__ag')).sort();
 }
 
 function testUserscript() {
   const source = read('original-language.user.js');
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  assert.match(header, /@grant\s+none\n/);
-  assert.equal(header.match(/@grant/g).length, 1, 'Any GM_* grant moves Tampermonkey into an isolated sandbox');
+  for (const grant of ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest']) {
+    assert.match(header, new RegExp(`@grant\\s+${grant}\\n`));
+  }
+  assert.doesNotMatch(header, /@grant\s+none/, '@grant none would hide the GM_* APIs');
+  assert.match(header, /@connect\s+www\.youtube\.com\n/);
   assert.match(header, /@inject-into\s+auto\n/, 'Violentmonkey must prefer the page world but fall back when CSP blocks it');
-  assert.match(header, /@sandbox\s+raw\n/, 'Tampermonkey must run in the page world');
+  assert.match(header, /@sandbox\s+raw\n/, 'Tampermonkey must run in the page world (MAIN_WORLD)');
   assert.match(header, /@run-at\s+document-start\n/);
-  assert.deepEqual(userscriptRun('x.com', false, null, { 'agOriginalLanguage:optional': '1' }), ['__agSocialOriginalsInstalled'],
-    'Optional modules can be enabled from localStorage, which survives updates');
+  assert.match(header, /@updateURL\s+https:\/\/raw\.githubusercontent\.com\/lucasvhol\/untranslate-web\/main\/filters\/original-language\.user\.js\n/);
   assert.match(source, /@match\s+\*:\/\/www\.google\.com\.br\/\*/);
   assert.match(source, /@match\s+\*:\/\/\*\.translate\.goog\/\*/);
+  assert.match(source, /@match\s+\*:\/\/m\.youtube\.com\/\*|@match\s+\*:\/\/\*\.youtube\.com\/\*/);
   assert.ok(source.includes(`@version      ${read('original-language-adguard.txt').match(/! Version: (.+)/)[1]}`));
-  assert.deepEqual(userscriptRun('www.google.de'), ['__agOriginalGoogleSearchInstalled']);
-  assert.deepEqual(userscriptRun('www.google.de', false, 'google-search'), []);
-  assert.deepEqual(userscriptRun('www.youtube.com', false, 'youtube-audio'), ['__agOriginalTitlesInstalled']);
-  assert.deepEqual(userscriptRun('www.reddit.com'), ['__agOriginalRedditInstalled']);
-  assert.deepEqual(userscriptRun('example.com'), []);
-  assert.deepEqual(userscriptRun('x.com'), [], 'Optional modules are off by default');
-  assert.deepEqual(userscriptRun('x.com', true), ['__agSocialOriginalsInstalled']);
-  assert.deepEqual(userscriptRun('www.youtube.com'), ['__agOriginalAudioInstalled', '__agOriginalTitlesInstalled']);
+
+  // Defaults, without saved settings: main modules on, everything else off.
+  assert.deepEqual(userscriptRun('www.google.de', { gm: null }), ['__agOriginalGoogleSearchInstalled']);
+  assert.deepEqual(userscriptRun('www.reddit.com', { gm: null }), ['__agOriginalRedditInstalled']);
+  assert.deepEqual(userscriptRun('www.youtube.com', { gm: null }), ['__agOriginalAudioInstalled', '__agOriginalTitlesInstalled']);
+  assert.deepEqual(userscriptRun('x.com', { gm: null }), [], 'Optional modules are off by default');
+  assert.deepEqual(userscriptRun('example.com', { gm: null }), []);
+
+  // Saved settings apply on every site; unknown ids are ignored, new modules get their default.
+  assert.deepEqual(userscriptRun('www.youtube.com', { gm: { 'youtube-audio': false, 'youtube-thumbnails': true, bogus: true } }),
+    ['__agExperimentalThumbnailsInstalled', '__agOriginalTitlesInstalled']);
+  assert.deepEqual(userscriptRun('www.google.de', { gm: { 'google-search': false } }), []);
+  assert.deepEqual(userscriptRun('www.google.de', { gm: { 'google-scroll-guard': true, 'google-youtube-titles': true } }),
+    ['__agExperimentalGoogleYouTubeInstalled', '__agExperimentalScrollGuardInstalled', '__agOriginalGoogleSearchInstalled']);
+  assert.deepEqual(userscriptRun('x.com', { gm: { 'social-originals': 'yes' } }), [], 'Only booleans are accepted');
+
+  // v0.6 per-site localStorage switches still work until settings are saved once.
+  assert.deepEqual(userscriptRun('x.com', { local: { 'agOriginalLanguage:optional': '1' } }), ['__agSocialOriginalsInstalled']);
+  assert.deepEqual(userscriptRun('www.google.de', { local: { 'agOriginalLanguageDisabled:google-search': '1' } }), []);
+  assert.deepEqual(userscriptRun('x.com', { local: { 'agOriginalLanguage:optional': '1' }, gm: {} }), [],
+    'Saved settings take precedence over the legacy keys');
+}
+
+async function testUserscriptSettingsPanel() {
+  const dom = page('', 'https://example.com/');
+  const { window } = dom;
+  const saved = [];
+  let openSettings = null;
+  // The panel uses a closed shadow root; open it here so the test can look inside.
+  const attach = window.Element.prototype.attachShadow;
+  window.Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }); };
+  Object.assign(window, {
+    GM_getValue: (key, fallback) => fallback,
+    GM_setValue: (key, value) => saved.push([key, value]),
+    GM_registerMenuCommand: (name, callback) => { assert.equal(name, 'Settings'); openSettings = callback; },
+  });
+  window.eval(read('original-language.user.js'));
+  assert.equal(typeof openSettings, 'function', 'Settings are registered in the manager menu');
+  openSettings();
+  openSettings(); // A second click does not open a second panel.
+  const hosts = window.document.querySelectorAll('#untranslate-web-settings');
+  assert.equal(hosts.length, 1);
+  const root = hosts[0].shadowRoot;
+  const sites = [...root.querySelectorAll('h2')].map(h2 => h2.textContent);
+  assert.deepEqual(sites, ['Reddit', 'Google Search', 'Google Translate', 'Microsoft Learn', 'YouTube', 'Social sites']);
+  const boxes = [...root.querySelectorAll('label')].map(label => [label.textContent, label.querySelector('input').checked]);
+  assert.equal(boxes.length, 13);
+  for (const [text, checked] of boxes) {
+    if (/Experimental|Optional|Extra/.test(text)) assert.equal(checked, false, `${text} is off by default`);
+    else assert.equal(checked, true, `${text} is on by default`);
+  }
+  // Defaults restores the boxes; Save stores one object for every site.
+  const first = root.querySelector('input');
+  first.checked = false;
+  [...root.querySelectorAll('button')].find(button => button.textContent === 'Defaults').click();
+  assert.equal(first.checked, true);
+  first.checked = false;
+  window.location.reload = () => {};
+  try { [...root.querySelectorAll('button')].find(button => button.textContent === 'Save and reload').click(); } catch (_) { /* jsdom has no navigation. */ }
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0][0], 'settings');
+  assert.equal(saved[0][1]['reddit-links'], false);
+  assert.equal(saved[0][1]['youtube-thumbnails'], false);
+  assert.equal(Object.keys(saved[0][1]).length, 13);
+  // Escape closes it.
+  window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  window.document.querySelector('#untranslate-web-settings')?.remove();
+  window.close();
+}
+
+function testUblockList() {
+  for (const file of ['ublock-origin.txt', 'ublock-origin-no-ai.txt']) {
+    const rules = read(file).split('\n').filter(line => line && !line.startsWith('!'));
+    assert.ok(rules.includes('||reddit.com^$removeparam=tl'), file);
+    assert.ok(rules.every(rule => !rule.includes('#%#') && !rule.includes('#$#')), `${file} has no AdGuard-only syntax`);
+  }
+  const plain = read('ublock-origin.txt');
+  assert.ok(!plain.includes('folsrch'), 'Standard uBO list leaves Google AI alone');
+  const noAi = read('ublock-origin-no-ai.txt').split('\n').filter(line => line.includes('##'));
+  const aiOnly = read('google-no-ai.txt').split('\n').filter(line => line.includes('##'));
+  assert.deepEqual(noAi, aiOnly);
 }
 
 function testNoAiVariant() {
@@ -810,8 +888,10 @@ async function main() {
   testMicrosoftLearn();
   testDebugIsOptIn();
   testUserscript();
+  await testUserscriptSettingsPanel();
+  testUblockList();
   testModularFilters();
   testNoAiVariant();
-  console.log('PASS: translate.goog, Reddit on Google, bypass, long feeds, retries, Shorts audio, details, social, Reddit, Microsoft Learn, debug, userscript');
+  console.log('PASS: translate.goog, Reddit on Google, bypass, long feeds, retries, Shorts audio, details, social, Reddit, Microsoft Learn, debug, userscript, settings panel, uBlock list');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });

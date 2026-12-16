@@ -1,9 +1,9 @@
-! Title: Original Language — Hide Google AI
+! Title: Untranslate Web — Hide Google AI
 ! Description: Hide Google AI Overviews and AI Mode entry points. Cosmetic rules only.
-! Version: 0.7.0
+! Version: 0.8.0
 ! Expires: 3 days
-! Homepage: https://github.com/lucasvhol/adguard-original-language
-! Subscription: https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-no-ai.txt
+! Homepage: https://github.com/lucasvhol/untranslate-web
+! Subscription: https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/google-no-ai.txt
 ! Can be combined with the main filter or the individual subscriptions.
 ! Already included in original-language-no-ai-adguard.txt.
 !

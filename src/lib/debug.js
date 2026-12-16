@@ -3,5 +3,5 @@
 const agDebug = (() => {
   let enabled = false;
   try { enabled = Boolean(localStorage.getItem('agOriginalLanguageDebug')); } catch (_) { /* Storage can be blocked. */ }
-  return (...args) => { if (enabled) console.debug('[Original Language __VERSION__]', ...args); };
+  return (...args) => { if (enabled) console.debug('[Untranslate Web __VERSION__]', ...args); };
 })();

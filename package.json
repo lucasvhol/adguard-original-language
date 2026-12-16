@@ -1,6 +1,6 @@
 {
-  "name": "adguard-original-language",
-  "version": "0.7.0",
+  "name": "untranslate-web",
+  "version": "0.8.0",
   "private": true,
   "description": "Build and test tooling for the Original Language filters.",
   "license": "MIT",
