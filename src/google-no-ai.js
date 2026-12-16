@@ -20,7 +20,10 @@
   /* @include lib/debug.js */
 
   const attr = 'data-untranslate-hidden';
-  const ai = '[data-async-type="folsrch"], [id^="folsrch"], #m-x-content';
+  // Keep the first two in step with GOOGLE_AI_SELECTORS in build.py: the wrapper that
+  // is in the first HTML chunk, before the folsrch markers arrive.
+  const ai = 'div.M8OgIe[jsname="Ya7sxe"], div.M8OgIe:has(> * > #oFNiHe), ' +
+    '[data-async-type="folsrch"], [id^="folsrch"], #m-x-content';
   // The walk never goes past these: they hold every result on the page.
   const stop = 'html, body, main, [role="main"], #main, #rcnt, #center_col, #search, #rso, #botstuff';
   // Content that is not part of the AI Overview: organic titles, "People also ask"

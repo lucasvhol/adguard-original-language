@@ -18,7 +18,7 @@ import sys
 ROOT = Path(__file__).parent
 SRC = ROOT / 'src'
 OUT = ROOT / 'filters'
-VERSION = '0.8.1'
+VERSION = '0.8.2'
 NAME = 'Untranslate Web'
 # The only place the repository is named. GitHub redirects renamed repositories,
 # raw.githubusercontent.com included, but new installs should use the current name.
@@ -56,6 +56,12 @@ GOOGLE_DOMAINS = [f'www.google.{tld}' for tld in GOOGLE_TLDS]
 # its wrapper also holds the "AI Overview" heading. Selectors avoid Google's
 # obfuscated class names where possible.
 GOOGLE_AI_SELECTORS = [
+    # The AI Overview wrapper as it is parsed from the first HTML chunk (verified live
+    # Dec 2026: div.SLPe5b.M8OgIe[jsname=Ya7sxe] > .NmCNL > #oFNiHe). The folsrch
+    # markers below arrive later, so without these the block is painted, then hidden.
+    # Each needs two signals, so a reused class name alone hides nothing.
+    'div.M8OgIe[jsname="Ya7sxe"]',
+    'div.M8OgIe:has(> * > #oFNiHe)',
     'div[jscontroller]:has(> div[jscontroller] > div > [data-async-type="folsrch"])',
     '[data-async-type="folsrch"]',
     '#m-x-content',
