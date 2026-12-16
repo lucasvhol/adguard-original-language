@@ -41,6 +41,8 @@ const agSettings = (() => {
   };
 })();
 const enabled = id => agSettings.get(id);
+// A module that throws is reported and skipped; the others still run.
+const agFailed = (id, error) => { try { console.warn(`[Untranslate Web __VERSION__] ${id} failed:`, error); } catch (_) { /* No console. */ } };
 const on = domains => domains.some(domain => location.hostname === domain || location.hostname.endsWith(`.${domain}`));
 
 /* Cross-origin JSON for modules that need it (the experimental Google YouTube
