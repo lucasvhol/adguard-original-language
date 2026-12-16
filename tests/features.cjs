@@ -728,7 +728,7 @@ function userscriptRun(hostname, { local = {}, gm } = {}) {
 function testUserscript() {
   const source = read('original-language.user.js');
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
-  for (const grant of ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest']) {
+  for (const grant of ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest', 'GM_setClipboard']) {
     assert.match(header, new RegExp(`@grant\\s+${grant}\\n`));
   }
   assert.doesNotMatch(header, /@grant\s+none/, '@grant none would hide the GM_* APIs');
