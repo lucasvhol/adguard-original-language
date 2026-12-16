@@ -4,7 +4,6 @@ const path = require('node:path');
 
 // Paths are relative to filters/, where build.py writes the generated lists.
 const read = filename => fs.readFileSync(path.join(__dirname, '..', 'filters', filename), 'utf8');
-const readRoot = filename => fs.readFileSync(path.join(__dirname, '..', filename), 'utf8');
 const rulesIn = filename => read(filename).split('\n').filter(line => line.includes('#%#'));
 const mainRules = () => rulesIn('original-language-adguard.txt');
 const optionalRules = () => rulesIn('optional-social-originals.txt');
@@ -27,4 +26,4 @@ const code = {
   learn: () => compiled('__agOriginalLearnInstalled'),
 };
 
-module.exports = { read, readRoot, mainRules, optionalRules, code };
+module.exports = { read, mainRules, optionalRules, code };

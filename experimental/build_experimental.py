@@ -5,7 +5,7 @@
 
 Reuses build.py's compiler and domain lists read-only, so the experimental rules
 are compiled exactly like the main ones. Sources live in experimental/src/, the list in
-experimental/filters/, plus a legacy copy at the pre-0.2.0 URL until build.LEGACY_UNTIL.
+experimental/filters/.
 """
 from pathlib import Path
 import sys
@@ -52,21 +52,10 @@ def experimental_filter() -> str:
     return '\n'.join(lines) + '\n'
 
 
-def legacy_copy(content: str) -> str:
-    """The list at its pre-0.2.0 URL (experimental/<name>), with a re-subscribe notice."""
-    title, rest = content.split('\n', 1)
-    return '\n'.join([
-        f'{title} (MOVED, re-subscribe)',
-        f'! MOVED: this URL is deprecated and stops updating after {build.LEGACY_UNTIL}.',
-        f'! Re-subscribe with: {build.RAW}/experimental/filters/{FILENAME}',
-        '! Then remove this subscription.',
-    ]) + '\n' + rest
-
-
 def main() -> int:
     check = '--check' in sys.argv[1:]
     content = experimental_filter()
-    outputs = {OUT / FILENAME: content, HERE / FILENAME: legacy_copy(content)}
+    outputs = {OUT / FILENAME: content}
     status = build.write_outputs(outputs, check, 'python experimental/build_experimental.py')
     if check and not status:
         print('Experimental filter is up to date.')

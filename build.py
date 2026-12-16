@@ -6,8 +6,6 @@
 Layout:
     src/        readable JavaScript sources (src/lib/ holds shared @include helpers)
     filters/    generated lists and userscript, the files people subscribe to
-    *.txt, original-language.user.js in the repository root
-                generated legacy copies at the pre-0.7.0 URLs, see LEGACY_UNTIL
 """
 from __future__ import annotations
 
@@ -24,11 +22,9 @@ REPO = 'https://github.com/lucasvhol/adguard-original-language'
 RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
 RAW_FILTERS = f'{RAW}/filters'
 
-# Before 0.7.0 the generated files lived in the repository root. raw.githubusercontent.com
-# cannot redirect and AdGuard ignores list-level redirect headers, so existing
-# subscriptions only keep updating if a copy stays at the old URL. The copies carry a
-# "moved" notice; delete them (LEGACY_UNTIL and legacy_copy) after this date.
-LEGACY_UNTIL = '2027-03-31'
+# Subscription URLs are permanent: raw.githubusercontent.com cannot redirect and AdGuard
+# ignores list-level redirect headers. Renaming or moving an output breaks every
+# existing subscription unless a copy keeps being generated at the old path.
 
 # From https://www.google.com/supported_domains. Listed explicitly because AdGuard
 # does not support TLD wildcards (www.google.*) in every MV3 context.
@@ -268,27 +264,6 @@ def userscript() -> str:
     return '\n'.join(lines) + '\n'
 
 
-def legacy_copy(filename: str, content: str) -> str:
-    """The same list or script at its pre-0.7.0 root URL, with a notice to re-subscribe."""
-    new_url = f'{RAW_FILTERS}/{filename}'
-    if filename.endswith('.user.js'):
-        # Userscript managers adopt the new @updateURL with this update, so the
-        # move is automatic for them; the comment only explains it.
-        marker = '// ==/UserScript==\n'
-        notice = (f'// MOVED: this copy at the old address stops updating after {LEGACY_UNTIL}.\n'
-                  f'// MOVED: your manager switches to {new_url} automatically with this update.\n')
-        return content.replace(marker, marker + notice, 1)
-    title, rest = content.split('\n', 1)
-    if not title.startswith('! Title: '):
-        raise ValueError(f'{filename}: first line must be the title')
-    return '\n'.join([
-        f'{title} (MOVED, re-subscribe)',
-        f'! MOVED: this URL is deprecated and stops updating after {LEGACY_UNTIL}.',
-        f'! Re-subscribe with: {new_url}',
-        f'! Then remove this subscription. See {REPO}#quick-install',
-    ]) + '\n' + rest
-
-
 def write_outputs(outputs: dict[Path, str], check: bool, command: str) -> int:
     """Write the files, or with check=True report any that differ from what is on disk."""
     stale = []
@@ -323,10 +298,7 @@ def build_outputs() -> dict[Path, str]:
         'original-language.user.js': userscript(),
         **module_filters(),
     }
-    return {
-        **{OUT / name: content for name, content in filters.items()},
-        **{ROOT / name: legacy_copy(name, content) for name, content in filters.items()},
-    }
+    return {OUT / name: content for name, content in filters.items()}
 
 
 def main() -> int:
