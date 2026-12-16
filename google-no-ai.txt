@@ -1,9 +1,12 @@
-! Title: Original Language — Hide Google AI
+! Title: Original Language — Hide Google AI (MOVED, re-subscribe)
+! MOVED: this URL is deprecated and stops updating after 2027-03-31.
+! Re-subscribe with: https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-no-ai.txt
+! Then remove this subscription. See https://github.com/lucasvhol/adguard-original-language#quick-install
 ! Description: Hide Google AI Overviews and AI Mode entry points. Cosmetic rules only.
-! Version: 0.6.1
+! Version: 0.7.0
 ! Expires: 3 days
 ! Homepage: https://github.com/lucasvhol/adguard-original-language
-! Subscription: https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-no-ai.txt
+! Subscription: https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-no-ai.txt
 ! Can be combined with the main filter or the individual subscriptions.
 ! Already included in original-language-no-ai-adguard.txt.
 !

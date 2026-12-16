@@ -9,8 +9,8 @@
 [![Tests](https://github.com/lucasvhol/adguard-original-language/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lucasvhol/adguard-original-language/actions/workflows/test.yml)
 [![Version](https://img.shields.io/github/package-json/v/lucasvhol/adguard-original-language?label=version&color=4338ca)](https://github.com/lucasvhol/adguard-original-language/commits/main)
 [![License: MIT](https://img.shields.io/github/license/lucasvhol/adguard-original-language?color=14b8a6)](LICENSE)
-[![AdGuard filter](https://img.shields.io/badge/AdGuard-custom%20filter-68bc71)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-adguard.txt&title=Original%20Language)
-[![Userscript](https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-f7b500)](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js)
+[![AdGuard filter](https://img.shields.io/badge/AdGuard-custom%20filter-68bc71)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foriginal-language-adguard.txt&title=Original%20Language)
+[![Userscript](https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-f7b500)](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language.user.js)
 
 [Install](#installation) · [Features](#features) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
@@ -26,13 +26,16 @@ It never translates anything itself, and it never hides a manual "Translate" or 
 
 | | What you get | Install |
 |---|---|---|
-| ⭐ **Main filter** | Every translation fix. Google AI is left as Google shows it. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-adguard.txt&title=Original%20Language) |
-| 🚫 **Main filter, No AI** | Same fixes, plus hides Google AI Overviews and AI Mode. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foriginal-language-no-ai-adguard.txt&title=Original%20Language%20%28No%20AI%29) |
-| 🧪 **Optional extras** | "Show original" on social sites, YouTube descriptions and channel names. Add on top of either main filter. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Foptional-social-originals.txt&title=Original%20Language%20Optional) |
-| 🧩 **Userscript** | Main filter features for uBlock Origin, Brave or any other blocker. | [**Install userscript**](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js) |
+| ⭐ **Main filter** | Every translation fix. Google AI is left as Google shows it. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foriginal-language-adguard.txt&title=Original%20Language) |
+| 🚫 **Main filter, No AI** | Same fixes, plus hides Google AI Overviews and AI Mode. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foriginal-language-no-ai-adguard.txt&title=Original%20Language%20%28No%20AI%29) |
+| 🧪 **Optional extras** | "Show original" on social sites, YouTube descriptions and channel names. Add on top of either main filter. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foptional-social-originals.txt&title=Original%20Language%20Optional) |
+| 🧩 **Userscript** | Main filter features for uBlock Origin, Brave or any other blocker. | [**Install userscript**](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language.user.js) |
 
 > [!IMPORTANT]
 > In AdGuard's add-filter dialog, turn on **Trusted**. Without it the JavaScript rules do not run and the filter does almost nothing. Install **one** main filter, not both.
+
+> [!WARNING]
+> **Subscribed before v0.7.0?** The lists moved from the repository root to `filters/`. Your old URL still works until **2027-03-31**, and AdGuard shows it as *(MOVED, re-subscribe)*. Add the same list again from the table above, then remove the old one, so the rules don't run twice. The userscript moves to the new URL by itself.
 
 ## Features
 
@@ -66,15 +69,15 @@ Use a one-click link from [Quick install](#quick-install) and turn on **Trusted*
 
 | Version | Google AI Overviews and AI Mode | Subscription URL |
 |---|---|---|
-| Standard | Left as Google shows them | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-adguard.txt` |
-| No AI | Hidden | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language-no-ai-adguard.txt` |
+| Standard | Left as Google shows them | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language-adguard.txt` |
+| No AI | Hidden | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language-no-ai-adguard.txt` |
 
 Both versions have the same translation features. Hiding AI is a bonus, not a translation fix, so it lives in its own variant. AdGuard updates the subscription from this repository automatically.
 
 ### 3. Optional extras
 
 ```text
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/optional-social-originals.txt
+https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/optional-social-originals.txt
 ```
 
 This list is separate because social site interfaces change often. Add it like the main filter, with **Trusted** on. A restored YouTube description keeps clickable links and timestamps, but hashtags and @mentions become plain text.
@@ -88,13 +91,13 @@ If you want to switch features on and off separately, remove the main filter and
 
 | Feature | Subscription |
 |---|---|
-| Google Search | [google-search.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-search.txt) |
-| Google Translate | [google-translate.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-translate.txt) |
-| Microsoft Learn | [microsoft-learn.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/microsoft-learn.txt) |
-| Reddit | [reddit.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/reddit.txt) |
-| YouTube Titles | [youtube-titles.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-titles.txt) |
-| YouTube Audio | [youtube-audio.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/youtube-audio.txt) |
-| Hide Google AI | [google-no-ai.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/google-no-ai.txt) |
+| Google Search | [google-search.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-search.txt) |
+| Google Translate | [google-translate.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-translate.txt) |
+| Microsoft Learn | [microsoft-learn.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/microsoft-learn.txt) |
+| Reddit | [reddit.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/reddit.txt) |
+| YouTube Titles | [youtube-titles.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/youtube-titles.txt) |
+| YouTube Audio | [youtube-audio.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/youtube-audio.txt) |
+| Hide Google AI | [google-no-ai.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-no-ai.txt) |
 
 Hide Google AI is cosmetic only, so it does not need Trusted. Add it on top of the Standard filter or the individual lists, never alongside the No AI filter, which already includes it. AdGuard's own **Other annoyances** filter also hides AI Overviews.
 
@@ -108,7 +111,7 @@ Hide Google AI is cosmetic only, so it does not need Trusted. Add it on top of t
 Filter-list JavaScript rules only run in AdGuard. Elsewhere, install a userscript manager and open:
 
 ```text
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/original-language.user.js
+https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language.user.js
 ```
 
 | Manager | Support |
@@ -230,26 +233,30 @@ Open **AdGuard → Settings → Filters → Custom filters** and remove the Orig
 
 ## Development
 
-The readable sources are the `.js` files in the repository root and `lib/`. `build.py` compiles them into the AdGuard lists (`*.txt`) and the userscript (`original-language.user.js`), which are committed so subscriptions can load them straight from GitHub.
+The readable sources are in `src/`. `build.py` compiles them into the AdGuard lists and the userscript in `filters/`, which are committed so subscriptions can load them straight from GitHub.
 
 ```bash
 npm ci                      # install jsdom for the tests
-python build.py             # regenerate the filter lists and userscript
+python build.py             # regenerate filters/ and the legacy root copies
 npm test                    # run the jsdom test suites
 python build.py --check     # fail if generated files are out of date (CI runs this)
 ```
 
 | Path | Purpose |
 |---|---|
-| `*.js` (root) | One source module per feature, for example `google-search.js`, `youtube-titles.js` |
-| `lib/` | Shared helpers, pulled in with `/* @include lib/name.js */` |
+| `src/` | One source module per feature, for example `google-search.js`, `youtube-titles.js` |
+| `src/lib/` | Shared helpers, pulled in with `/* @include lib/name.js */` |
+| `filters/` | **Generated.** The lists and userscript people subscribe to |
+| `*.txt`, `original-language.user.js` (root) | **Generated.** Copies at the pre-0.7.0 URLs with a "moved" notice, kept until `LEGACY_UNTIL` in `build.py` |
 | `build.py` | Version number, domain lists, Google AI selectors and the list/userscript layout |
 | `tests/` | jsdom tests that run the compiled rules against simulated pages |
+| `experimental/` | Add-on list with its own `src/`, `filters/`, build and tests, see [experimental/README.md](experimental/README.md) |
 | `assets/` | Project icon |
 
 Rules for contributors:
 
-- Edit the source `.js` files and `build.py`, never the generated `.txt` or `.user.js` files.
+- Edit `src/` and `build.py`, never anything in `filters/` or the generated root copies.
+- Subscription URLs are permanent. raw.githubusercontent.com cannot redirect, so moving or renaming a list needs a legacy copy at the old path, like the root copies.
 - Bump `VERSION` in `build.py` and `version` in `package.json` together.
 - The tests do not replace a check in a real browser, since the target sites change often.
 

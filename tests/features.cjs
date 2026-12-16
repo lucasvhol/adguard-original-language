@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
-const { read, code } = require('./helpers.cjs');
+const { read, readRoot, code } = require('./helpers.cjs');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const page = (html, url) => new JSDOM(`<!doctype html><html><body>${html}</body></html>`, { url, runScripts: 'outside-only', pretendToBeVisual: true });
@@ -778,8 +778,32 @@ function testModularFilters() {
   }
 }
 
+// Generated files moved to filters/ in 0.7.0. Copies at the old root URLs keep existing
+// subscriptions updating, so they must stay functionally identical and point to the new URL.
+function testLegacyCopies() {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const files = fs.readdirSync(path.join(__dirname, '..', 'filters'));
+  assert.ok(files.length >= 11);
+  const body = text => text.split('\n').filter(line => line && !line.startsWith('!') && !line.startsWith('// MOVED'));
+  for (const file of files) {
+    const current = read(file);
+    const legacy = readRoot(file);
+    assert.deepEqual(body(legacy), body(current), file + ': legacy copy must carry the same rules');
+    const newUrl = `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/${file}`;
+    assert.ok(legacy.includes(newUrl), file + ': legacy copy must point to the new URL');
+    if (file.endsWith('.user.js')) {
+      assert.match(legacy, new RegExp(`@updateURL\\s+${newUrl.replace(/[.]/g, '\\.')}\\n`), 'Managers must move to the new URL');
+    } else {
+      assert.match(legacy.split('\n')[0], /^! Title: .+\(MOVED, re-subscribe\)$/);
+      assert.match(current.split('\n')[0], /^! Title: (?!.*MOVED)/);
+    }
+  }
+}
+
 async function main() {
   testGooDecoding();
+  testLegacyCopies();
   testKeepTranslation();
   await testSearchGoo();
   await testSearchToggle();

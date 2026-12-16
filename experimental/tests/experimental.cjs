@@ -6,7 +6,7 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const rules = fs.readFileSync(path.join(__dirname, '..', 'original-language-experimental-adguard.txt'), 'utf8')
+const rules = fs.readFileSync(path.join(__dirname, '..', 'filters', 'original-language-experimental-adguard.txt'), 'utf8')
   .split('\n').filter(line => line.includes('#%#'));
 const compiled = marker => {
   const found = rules.filter(rule => rule.includes(marker));
