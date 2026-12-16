@@ -34,8 +34,8 @@ It never translates anything itself, and it never hides a manual "Translate" or 
 > [!IMPORTANT]
 > In AdGuard's add-filter dialog, turn on **Trusted**. Without it the JavaScript rules do not run and the filter does almost nothing. Install **one** main filter, not both.
 
-> [!WARNING]
-> **Subscribed before v0.7.0?** The lists moved from the repository root to `filters/`. Your old URL still works until **2027-03-31**, and AdGuard shows it as *(MOVED, re-subscribe)*. Add the same list again from the table above, then remove the old one, so the rules don't run twice. The userscript moves to the new URL by itself.
+> [!NOTE]
+> **Subscribed before v0.7.0?** The lists moved from the repository root to `filters/`, and the old URLs no longer update. Add the list again from the table above, then remove the old subscription.
 
 ## Features
 
@@ -237,7 +237,7 @@ The readable sources are in `src/`. `build.py` compiles them into the AdGuard li
 
 ```bash
 npm ci                      # install jsdom for the tests
-python build.py             # regenerate filters/ and the legacy root copies
+python build.py             # regenerate filters/
 npm test                    # run the jsdom test suites
 python build.py --check     # fail if generated files are out of date (CI runs this)
 ```
@@ -247,7 +247,6 @@ python build.py --check     # fail if generated files are out of date (CI runs t
 | `src/` | One source module per feature, for example `google-search.js`, `youtube-titles.js` |
 | `src/lib/` | Shared helpers, pulled in with `/* @include lib/name.js */` |
 | `filters/` | **Generated.** The lists and userscript people subscribe to |
-| `*.txt`, `original-language.user.js` (root) | **Generated.** Copies at the pre-0.7.0 URLs with a "moved" notice, kept until `LEGACY_UNTIL` in `build.py` |
 | `build.py` | Version number, domain lists, Google AI selectors and the list/userscript layout |
 | `tests/` | jsdom tests that run the compiled rules against simulated pages |
 | `experimental/` | Add-on list with its own `src/`, `filters/`, build and tests, see [experimental/README.md](experimental/README.md) |
@@ -255,8 +254,8 @@ python build.py --check     # fail if generated files are out of date (CI runs t
 
 Rules for contributors:
 
-- Edit `src/` and `build.py`, never anything in `filters/` or the generated root copies.
-- Subscription URLs are permanent. raw.githubusercontent.com cannot redirect, so moving or renaming a list needs a legacy copy at the old path, like the root copies.
+- Edit `src/` and `build.py`, never anything in `filters/`.
+- Subscription URLs are permanent. raw.githubusercontent.com cannot redirect, so moving or renaming a list needs a generated copy at the old path for a transition period.
 - Bump `VERSION` in `build.py` and `version` in `package.json` together.
 - The tests do not replace a check in a real browser, since the target sites change often.
 

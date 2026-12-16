@@ -8,7 +8,7 @@ https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/exper
 
 Add it as a **trusted** custom filter in AdGuard, the same way as the main list. Every module is untested on live sites. If something breaks, disable this list first.
 
-If you subscribed to `experimental/original-language-experimental-adguard.txt` (without `filters/`), that copy keeps updating until 2027-03-31. Add the URL above and remove the old one.
+If you subscribed to `experimental/original-language-experimental-adguard.txt` (without `filters/`), it no longer updates. Add the URL above and remove the old one.
 
 ## Modules
 
@@ -28,7 +28,7 @@ lnoss calls oEmbed from the extension background, which has a host permission. A
 ## Build and test
 
 ```
-python experimental/build_experimental.py           # writes filters/*.txt and the legacy copy
+python experimental/build_experimental.py           # writes filters/*.txt
 python experimental/build_experimental.py --check
 node experimental/tests/experimental.cjs            # jsdom behaviour tests
 ```
