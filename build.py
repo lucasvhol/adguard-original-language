@@ -9,6 +9,7 @@ Layout:
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 import json
 import re
@@ -63,6 +64,81 @@ YOUTUBE_WWW = ['www.youtube.com']
 YOUTUBE_ALL = ['youtube.com', 'youtube-nocookie.com']
 SOCIAL = ['x.com', 'twitter.com', 'linkedin.com', 'facebook.com',
           'instagram.com', 'threads.net', 'threads.com']
+YOUTUBE_EXPERIMENTAL = ['www.youtube.com', 'm.youtube.com']
+EXPERIMENTAL_SRC = ROOT / 'experimental' / 'src'
+
+
+@dataclass(frozen=True)
+class Module:
+    """One feature, declared once. Every target (AdGuard lists, userscript, uBO list) is built from this.
+
+    group decides where it ships and whether the userscript enables it by default:
+      main          on by default; in the main AdGuard lists
+      extra         off by default; a separate opt-in (e.g. hiding Google AI)
+      optional      off by default; optional-social-originals.txt
+      experimental  off by default; experimental/ add-on list
+    """
+    id: str
+    site: str                      # section of the userscript settings panel
+    label: str                     # one line in the settings panel
+    group: str
+    domains: tuple[str, ...]
+    source: str | Path | None = None   # JavaScript: name in src/, or a Path
+    css: tuple[str, ...] = ()          # cosmetic selectors, hidden with display: none
+    network: tuple[str, ...] = ()      # network rules, valid in AdGuard and uBlock Origin
+    subscription: tuple[str, str, str] | None = None  # own AdGuard list: (filename, title, description)
+    note: str = ''                     # comment above the rule in the experimental list
+
+    @property
+    def default(self) -> bool:
+        return self.group == 'main'
+
+    def script_rule(self) -> str:
+        return rule(list(self.domains), self.source)
+
+    def cosmetic_rules(self) -> list[str]:
+        return [f"{','.join(self.domains)}##{selector}" for selector in self.css]
+
+
+MODULES = [
+    Module('reddit-links', 'Reddit', 'Remove translation parameters (?tl=) from Reddit links', 'main', tuple(REDDIT),
+           'reddit-links.js', network=('||reddit.com^$removeparam=tl',),
+           subscription=('reddit.txt', 'Reddit', 'Remove Reddit translation URL parameters.')),
+    Module('google-search', 'Google Search', 'Switch translated results back to the original; restore Reddit titles', 'main',
+           tuple(GOOGLE_DOMAINS), 'google-search.js',
+           subscription=('google-search.txt', 'Google Search', 'Restore verified organic search results; preserve AI features.')),
+    Module('google-proxy', 'Google Translate', 'Leave translate.goog proxy pages for the original site', 'main', tuple(PROXIES),
+           'google-proxy.js',
+           subscription=('google-translate.txt', 'Google Translate', 'Bypass full-page translation proxies.')),
+    Module('microsoft-learn', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs', 'main',
+           tuple(LEARN), 'microsoft-learn.js',
+           subscription=('microsoft-learn.txt', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs.')),
+    Module('youtube-titles', 'YouTube', 'Original video titles', 'main', tuple(YOUTUBE_WWW), 'youtube-titles.js',
+           subscription=('youtube-titles.txt', 'YouTube Titles', 'Prefer original video titles.')),
+    Module('youtube-audio', 'YouTube', 'Original audio track instead of AI dubbing', 'main', tuple(YOUTUBE_ALL), 'youtube-audio.js',
+           subscription=('youtube-audio.txt', 'YouTube Audio', 'Prefer original audio tracks.')),
+    Module('social-originals', 'Social sites', 'Click "Show original" on X, LinkedIn, Facebook, Instagram and Threads', 'optional',
+           tuple(SOCIAL), 'social-originals.js'),
+    Module('youtube-details', 'YouTube', 'Original descriptions and channel names', 'optional', tuple(YOUTUBE_WWW),
+           'youtube-details.js'),
+    Module('google-no-ai', 'Google Search', 'Hide AI Overviews and AI Mode', 'extra', tuple(GOOGLE_DOMAINS),
+           css=tuple(GOOGLE_AI_SELECTORS)),
+    Module('youtube-thumbnails', 'YouTube', 'Original thumbnails instead of translated ones', 'experimental',
+           tuple(YOUTUBE_EXPERIMENTAL), EXPERIMENTAL_SRC / 'youtube-thumbnails.js',
+           note='YouTube: replace translated thumbnails with the original (idea: YouG-o/YouTube-No-Translation).'),
+    Module('youtube-captions', 'YouTube', 'Turn off automatic caption translation', 'experimental', ('www.youtube.com',),
+           EXPERIMENTAL_SRC / 'youtube-captions.js',
+           note='YouTube: turn off automatic caption translation once per video (idea: YouG-o/YouTube-No-Translation).'),
+    Module('google-scroll-guard', 'Google Search', 'Keep the scroll position while results switch to the original', 'experimental',
+           tuple(GOOGLE_DOMAINS), EXPERIMENTAL_SRC / 'google-scroll-guard.js',
+           note='Google Search: keep the scroll position while the main filter clicks "See original" (idea: lnoss/no-google-search-translation #44).'),
+    Module('google-youtube-titles', 'Google Search', 'Original titles of YouTube videos in results', 'experimental',
+           tuple(GOOGLE_DOMAINS), EXPERIMENTAL_SRC / 'google-youtube-titles.js',
+           note='Google Search: original titles for YouTube results via oEmbed; switches itself off if blocked (idea: lnoss/no-google-search-translation).'),
+]
+MODULE = {module.id: module for module in MODULES}
+assert len(MODULE) == len(MODULES), 'Duplicate module id'
+assert all(m.group in {'main', 'extra', 'optional', 'experimental'} for m in MODULES)
 
 
 def expand(source: str) -> str:
@@ -99,7 +175,7 @@ def match_patterns(domains: list[str]) -> list[str]:
 
 
 def no_ai_rules() -> list[str]:
-    return [f"{','.join(GOOGLE_DOMAINS)}##{selector}" for selector in GOOGLE_AI_SELECTORS]
+    return MODULE['google-no-ai'].cosmetic_rules()
 
 
 def main_filter(no_ai: bool = False) -> str:
@@ -124,21 +200,21 @@ def main_filter(no_ai: bool = False) -> str:
         '! All JS features are experimental and website-dependent. Reddit URL cleanup is stable.',
         '!',
         '! Reddit — strip translated language parameter from requests and in-site navigation.',
-        '||reddit.com^$removeparam=tl',
-        rule(REDDIT, 'reddit-links.js'),
+        *MODULE['reddit-links'].network,
+        MODULE['reddit-links'].script_rule(),
         '!',
         '! Google Search — reveal original title/snippet blocks where present; fix translated result links.',
-        rule(GOOGLE_DOMAINS, 'google-search.js'),
+        MODULE['google-search'].script_rule(),
         '!',
         '! Google Translate — bypass full-page proxies unless #keep-translation is present; leave the translation editor untouched.',
-        rule(PROXIES, 'google-proxy.js'),
+        MODULE['google-proxy'].script_rule(),
         '!',
         '! Microsoft Learn — leave machine-translated docs for the original English page unless #keep-translation is present.',
-        rule(LEARN, 'microsoft-learn.js'),
+        MODULE['microsoft-learn'].script_rule(),
         '!',
         '! YouTube — original title and audio, experimental.',
-        rule(YOUTUBE_WWW, 'youtube-titles.js'),
-        rule(YOUTUBE_ALL, 'youtube-audio.js'),
+        MODULE['youtube-titles'].script_rule(),
+        MODULE['youtube-audio'].script_rule(),
         *ai_section,
     ]) + '\n'
 
@@ -152,25 +228,18 @@ def optional_filter() -> str:
         f'! Homepage: {REPO}',
         f'! Subscription: {RAW_FILTERS}/optional-social-originals.txt',
         '! Requires trusted JS rules. Test before keeping this filter enabled.',
-        rule(SOCIAL, 'social-originals.js'),
-        rule(YOUTUBE_WWW, 'youtube-details.js'),
+        MODULE['social-originals'].script_rule(),
+        MODULE['youtube-details'].script_rule(),
     ]) + '\n'
 
 
 def module_filters() -> dict[str, str]:
     """Independent subscriptions; do not combine with the all-in-one list."""
-    modules = [
-        ('google-search.txt', 'Google Search', 'Restore verified organic search results; preserve AI features.', GOOGLE_DOMAINS, 'google-search.js'),
-        ('google-translate.txt', 'Google Translate', 'Bypass full-page translation proxies.', PROXIES, 'google-proxy.js'),
-        ('microsoft-learn.txt', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs.', LEARN, 'microsoft-learn.js'),
-        ('reddit.txt', 'Reddit', 'Remove Reddit translation URL parameters.', REDDIT, 'reddit-links.js'),
-        ('youtube-titles.txt', 'YouTube Titles', 'Prefer original video titles.', YOUTUBE_WWW, 'youtube-titles.js'),
-        ('youtube-audio.txt', 'YouTube Audio', 'Prefer original audio tracks.', YOUTUBE_ALL, 'youtube-audio.js'),
-    ]
     outputs = {}
-    for filename, title, description, domains, source in modules:
-        rules = ['||reddit.com^$removeparam=tl'] if source == 'reddit-links.js' else []
-        rules.append(rule(domains, source))
+    for module in MODULES:
+        if not module.subscription:
+            continue
+        filename, title, description = module.subscription
         outputs[filename] = '\n'.join([
             f'! Title: Original Language — {title}',
             f'! Description: {description}',
@@ -181,7 +250,8 @@ def module_filters() -> dict[str, str]:
             '! Requires a TRUSTED AdGuard custom filter for JavaScript rules.',
             '! Do not combine with the all-in-one filter.',
             '!',
-            *rules,
+            *module.network,
+            module.script_rule(),
         ]) + '\n'
     outputs['google-no-ai.txt'] = '\n'.join([
         '! Title: Original Language — Hide Google AI',

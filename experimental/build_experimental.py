@@ -4,8 +4,8 @@
     python experimental/build_experimental.py --check   fail if it is out of date
 
 Reuses build.py's compiler and domain lists read-only, so the experimental rules
-are compiled exactly like the main ones. Sources live in experimental/src/, the list in
-experimental/filters/.
+are compiled exactly like the main ones. Sources live in experimental/src/ and are declared in build.MODULES;
+the list is written to experimental/filters/.
 """
 from pathlib import Path
 import sys
@@ -18,21 +18,9 @@ import build  # noqa: E402  (needs the repository root on sys.path)
 
 VERSION = '0.2.0'
 FILENAME = 'original-language-experimental-adguard.txt'
-SRC = HERE / 'src'
 OUT = HERE / 'filters'
-YOUTUBE = ['www.youtube.com', 'm.youtube.com']
-
-# (title, source file in experimental/src/, domains).
-MODULES = [
-    ('YouTube: replace translated thumbnails with the original (idea: YouG-o/YouTube-No-Translation).',
-     'youtube-thumbnails.js', YOUTUBE),
-    ('YouTube: turn off automatic caption translation once per video (idea: YouG-o/YouTube-No-Translation).',
-     'youtube-captions.js', ['www.youtube.com']),
-    ('Google Search: keep the scroll position while the main filter clicks "See original" (idea: lnoss/no-google-search-translation #44).',
-     'google-scroll-guard.js', build.GOOGLE_DOMAINS),
-    ('Google Search: original titles for YouTube results via oEmbed; switches itself off if blocked (idea: lnoss/no-google-search-translation).',
-     'google-youtube-titles.js', build.GOOGLE_DOMAINS),
-]
+# Modules are declared in build.py's MODULES manifest with group='experimental'.
+MODULES = [module for module in build.MODULES if module.group == 'experimental']
 
 
 def experimental_filter() -> str:
@@ -47,8 +35,8 @@ def experimental_filter() -> str:
         '! Requires a TRUSTED AdGuard custom filter for JavaScript rules.',
         '! No code was copied from the GPL/AGPL projects named below; see experimental/README.md.',
     ]
-    for title, source, domains in MODULES:
-        lines += ['!', f'! {title}', build.rule(domains, SRC / source)]
+    for module in MODULES:
+        lines += ['!', f'! {module.note}', module.script_rule()]
     return '\n'.join(lines) + '\n'
 
 
