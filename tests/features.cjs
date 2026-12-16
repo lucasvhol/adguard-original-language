@@ -137,6 +137,45 @@ async function testSearchToggle() {
   dom.window.close();
 }
 
+// Google binds its toggle handlers late: a click before then does nothing and
+// must be retried, a bounded number of times.
+async function testSearchToggleRetry() {
+  const html = '<div id="search"><div id="rso"><div class="MjjYud" id="late"><span><a href="https://example.com/a"><h3>traduzido</h3></a></span>' +
+    '<span style="display:none"><a href="https://example.com/a"><h3>original</h3></a></span>' +
+    '<div class="t"><div class="on"><span>Traduzido pelo Google · </span><span jsaction="x" role="button">Ver original</span></div>' +
+    '<div class="off" style="display:none"><span>Traduzido pelo Google · </span><span jsaction="x" role="button">Mostrar tradução</span></div></div></div></div></div>';
+  const dom = page(html, 'https://www.google.com.br/search?q=demo');
+  const { document } = dom.window;
+  const button = document.querySelector('.on [role="button"]');
+  let clicks = 0;
+  let bound = false;
+  button.addEventListener('click', () => {
+    clicks++;
+    if (!bound) return; // Google's handler is not attached yet.
+    document.querySelector('.on').style.display = 'none';
+    document.querySelector('.off').style.display = '';
+  });
+  dom.window.eval(code.search());
+  await sleep(100);
+  assert.equal(clicks, 1, 'First attempt at start');
+  bound = true;
+  await sleep(700);
+  assert.equal(clicks, 2, 'An early click that did nothing is retried');
+  assert.equal(document.querySelector('.on').style.display, 'none');
+  await sleep(900);
+  assert.equal(clicks, 2, 'A switched card is not clicked again');
+  dom.window.close();
+
+  // Handlers that never attach: give up after a few tries.
+  const dead = page(html, 'https://www.google.com.br/search?q=demo');
+  let deadClicks = 0;
+  dead.window.document.querySelector('.on [role="button"]').addEventListener('click', () => { deadClicks++; });
+  dead.window.eval(code.search());
+  await sleep(2800);
+  assert.equal(deadClicks, 4, 'Retries are bounded');
+  dead.window.close();
+}
+
 // Reddit serves its own machine translations at ?tl=<lang>, and Google shows them
 // (seen on google.com.br, Dec 2026: r/pcgaming 1qavor1 with a pt-BR title, linked
 // both with and without tl). The original title is only in the URL slug.
@@ -535,6 +574,14 @@ async function testDetails() {
   assert.deepEqual(seeks, [65], 'Timestamps stay clickable');
   assert.equal(document.querySelector('ytd-channel-name a').textContent, 'Real Channel');
 
+  // Player DOM churn (the time display) must not re-run the restore.
+  await sleep(600); // Let the follow-up pass caused by our own edits settle.
+  let reads = 0;
+  const response = player.getPlayerResponse();
+  player.getPlayerResponse = () => { reads++; return response; };
+  for (let i = 0; i < 5; i++) { player.append(document.createElement('span')); await sleep(150); }
+  assert.equal(reads, 0, 'Player mutations alone do not trigger a restore');
+
   // An untranslated description keeps YouTube's own links.
   const same = page(`<div id="movie_player"></div><div id="description-inline-expander"><yt-attributed-string><a href="/hashtag/x">Same text here</a></yt-attributed-string></div>`, 'https://www.youtube.com/watch?v=abcdefghijk');
   same.window.document.querySelector('#movie_player').getPlayerResponse = () => ({ videoDetails: { videoId: 'abcdefghijk', shortDescription: 'Same text here' } });
@@ -681,7 +728,7 @@ function testUserscript() {
   const header = source.slice(0, source.indexOf('// ==/UserScript=='));
   assert.match(header, /@grant\s+none\n/);
   assert.equal(header.match(/@grant/g).length, 1, 'Any GM_* grant moves Tampermonkey into an isolated sandbox');
-  assert.match(header, /@inject-into\s+page\n/, 'Violentmonkey must run in the page world');
+  assert.match(header, /@inject-into\s+auto\n/, 'Violentmonkey must prefer the page world but fall back when CSP blocks it');
   assert.match(header, /@sandbox\s+raw\n/, 'Tampermonkey must run in the page world');
   assert.match(header, /@run-at\s+document-start\n/);
   assert.deepEqual(userscriptRun('x.com', false, null, { 'agOriginalLanguage:optional': '1' }), ['__agSocialOriginalsInstalled'],
@@ -736,6 +783,7 @@ async function main() {
   testKeepTranslation();
   await testSearchGoo();
   await testSearchToggle();
+  await testSearchToggleRetry();
   await testSearchReddit();
   await testLongFeed();
   await testFetchRetry();

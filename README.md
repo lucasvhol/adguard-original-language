@@ -120,7 +120,7 @@ https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/origi
 
 The userscript has the same features as the main filter and updates through your manager. Do not run it together with the AdGuard filter.
 
-The script must run in the page's own JavaScript context, because the YouTube audio and title modules call the player's methods and the Reddit module patches `history.pushState`. The header sets `@grant none`, `@inject-into page` (Violentmonkey) and `@sandbox raw` (Tampermonkey) for this. Do not override the injection mode to `content` in your manager's settings.
+The script must run in the page's own JavaScript context, because the YouTube audio and title modules call the player's methods and the Reddit module patches `history.pushState`. The header sets `@grant none`, `@inject-into auto` (Violentmonkey) and `@sandbox raw` (Tampermonkey) for this. On Firefox, sites with a strict Content Security Policy (Google, YouTube) can block page injection; Violentmonkey then runs the script in its content world, where everything works except YouTube audio, the miniplayer title and the Reddit `history.pushState` hook. Do not override the injection mode to `content` in your manager's settings.
 
 Settings are stored in the site's `localStorage`, so they survive updates. Run these in the console (<kbd>F12</kbd>) on the site in question and reload:
 

@@ -50,18 +50,51 @@
     }
     return true;
   };
-  const toggledCards = new WeakSet();
+  // Google binds its toggle handlers asynchronously, so a click sent at
+  // DOMContentLoaded can land before they exist and do nothing. A card counts as
+  // done only once it has really switched; a click that went nowhere is retried a
+  // few times. After that the card is left alone, so the user can switch back.
+  const toggleState = new WeakMap(); // card -> { tries, at, done }
+  const maxToggleTries = 4;
+  const toggleRetryMs = 400;
+  let toggleTimer = null;
+  const retryToggleLater = () => {
+    if (!toggleTimer) toggleTimer = setTimeout(() => { toggleTimer = null; schedule(); }, toggleRetryMs);
+  };
+  const switched = toggles => !shown(toggles[0]) && shown(toggles[1]);
+  // Any real click inside a card ends our attempts there: it is the user's choice now.
+  document.addEventListener('click', event => {
+    if (!event.isTrusted) return;
+    const state = toggleState.get(event.target?.closest?.(cards));
+    if (state) state.done = true;
+  }, true);
+  const clickToggle = (state, toggles) => {
+    state.tries++;
+    state.at = Date.now();
+    toggles[0].click();
+    if (switched(toggles)) state.done = true; // Handler already bound and synchronous.
+    else retryToggleLater();
+  };
   const showOriginal = card => {
-    if (toggledCards.has(card)) return true; // Once per card, so the user can switch back.
+    const state = toggleState.get(card);
+    if (state?.done) return true;
     const toggles = Array.from(card.querySelectorAll('span[jsaction][role="button"]')).filter(el =>
       el.closest(cards) === card && !protectedNode(el) &&
       (el.previousElementSibling?.textContent || '').includes('Google'));
-    if (toggles.length !== 2) return false;
+    if (toggles.length !== 2) return Boolean(state);
+    if (state) {
+      if (switched(toggles)) { state.done = true; return true; }
+      if (state.tries >= maxToggleTries) { state.done = true; agDebug('google-search: toggle never switched'); return true; }
+      if (Date.now() - state.at < toggleRetryMs) { retryToggleLater(); return true; }
+      clickToggle(state, toggles);
+      return true;
+    }
     if (!shown(toggles[0]) || shown(toggles[1])) return false;
     const titles = Array.from(card.querySelectorAll('a[href]')).filter(a => a.querySelector('h3'));
     if (titles.length !== 2 || titles[0].href !== titles[1].href || !directUrl(titles[0].href)) return false;
-    toggledCards.add(card);
-    toggles[0].click();
+    const fresh = { tries: 0, at: 0, done: false };
+    toggleState.set(card, fresh);
+    clickToggle(fresh, toggles);
     agDebug('google-search: clicked see original');
     return true;
   };
@@ -278,7 +311,13 @@
     if (typeof requestAnimationFrame === 'function' && !document.hidden) requestAnimationFrame(run);
     setTimeout(run, 150);
   };
+  // Our own style/hidden writes (reconcile) would otherwise trigger a second,
+  // redundant pass over every result after each pass.
+  const ownWrite = mutation => mutation.type === 'attributes' &&
+    (mutation.attributeName === 'style' || mutation.attributeName === 'hidden') &&
+    applied.has(mutation.target) && same(snapshot(mutation.target), applied.get(mutation.target).after);
   const relevant = mutation => {
+    if (ownWrite(mutation)) return false;
     const el = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
     if (el?.closest(roots) && !protectedNode(el)) return true;
     return mutation.type === 'childList' &&

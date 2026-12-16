@@ -44,13 +44,24 @@
     return wrapper;
   };
 
+  // The player can be created, or still hold the previous video, after the
+  // description renders. Those cases retry a bounded number of times instead of
+  // reacting to every player DOM change (its time display ticks several times a second).
+  const maxNotReady = 12;
+  let notReady = 0;
+  let retryTimer = null;
+  const retryLater = () => {
+    if (retryTimer || ++notReady > maxNotReady) return;
+    retryTimer = setTimeout(() => { retryTimer = null; schedule(); }, 500);
+  };
   const restore = async () => {
     if (document.hidden || location.pathname !== '/watch') return;
     const player = document.querySelector('#movie_player');
-    if (typeof player?.getPlayerResponse !== 'function') return;
+    if (typeof player?.getPlayerResponse !== 'function') { retryLater(); return; }
     try {
       const details = (await player.getPlayerResponse())?.videoDetails;
-      if (!details || details.videoId !== new URL(location.href).searchParams.get('v')) return;
+      if (!details || details.videoId !== new URL(location.href).searchParams.get('v')) { retryLater(); return; }
+      notReady = 0;
       const description = details.shortDescription;
       if (typeof description === 'string' && fingerprint(description)) {
         for (const el of document.querySelectorAll(descriptionSelector)) {
@@ -73,11 +84,14 @@
     if (timer || location.pathname !== '/watch') return;
     timer = setTimeout(() => { timer = null; restore(); }, 400);
   };
-  document.addEventListener('yt-navigate-finish', schedule);
+  const restart = () => { notReady = 0; schedule(); };
+  document.addEventListener('yt-navigate-finish', restart);
+  document.addEventListener('yt-page-data-updated', restart);
   document.addEventListener('visibilitychange', schedule);
   // The player's time display and the comments change constantly; only the
-  // description and channel name matter here.
-  const watched = '#description-inline-expander, ytd-watch-metadata, #movie_player';
+  // description and channel name matter here. The player is not watched: its
+  // readiness is covered by the navigation events and retryLater.
+  const watched = '#description-inline-expander, ytd-watch-metadata';
   const relevant = mutation => mutation.target.nodeType === 1 && (Boolean(mutation.target.closest(watched)) ||
     [...mutation.addedNodes].some(node => node.nodeType === 1 && (node.matches(watched) || Boolean(node.querySelector(watched)))));
   if (document.documentElement) {
