@@ -67,7 +67,7 @@ Open the userscript manager's toolbar menu on a supported site and select **Sett
 | Optional | Off | Social original posts and YouTube descriptions/channel names |
 | Experimental | Off | Additional restoration and usability fixes |
 
-Use **Defaults** to reset the switches and **Save and reload** to apply changes. Settings are shared across sites via `GM_getValue` and `GM_setValue` and survive script updates. Legacy per-site overrides are still read until the settings panel is saved.
+Use **Defaults** to reset the switches and **Save and reload** to apply changes. Settings are shared across sites via `GM_getValue` and `GM_setValue` and survive script updates. Legacy per-site overrides are still read until the settings panel is saved. **Copy diagnostics** copies a report for bug reports; see [debugging](#faq).
 
 <details>
 <summary><b>Injection mode and permissions</b></summary>
@@ -297,13 +297,17 @@ The restoration modules aim to preserve manual translation controls. For transla
 <details>
 <summary><b>A site behaves unexpectedly. How do I debug it?</b></summary>
 
-Disable experimental modules and optional add-ons first. To enable diagnostic output, open the site's developer console and run:
+Disable experimental modules and optional add-ons first.
+
+**Userscript:** open **Settings** on the affected page and click **Copy diagnostics**. It copies a plain-text report with the version, which modules ran or failed, the page URL with query values blanked (language switches such as `hl` and `tl` are kept), a match count for each selector the modules depend on and trimmed HTML snippets of the elements they work on. Images, inline styles (except `display`), labels and account controls are left out and the size is capped. The report is also shown in the panel: it contains text from the page, such as result titles, so read it before sharing it.
+
+To enable diagnostic output, open the site's developer console and run:
 
 ```js
 localStorage.setItem('agOriginalLanguageDebug', '1')
 ```
 
-Reload, enable the Verbose log level and look for lines beginning with `[Untranslate Web]`. Disable diagnostics afterward:
+Reload, enable the Verbose log level and look for lines beginning with `[Untranslate Web]`. With the userscript, debug mode also runs a **selector health check** a few seconds after each page load (and after each YouTube navigation): when a module's selectors match nothing on a page where they should, for example result cards on a Google results page, it logs one warning per selector. That usually means the site changed its layout. Disable diagnostics afterward:
 
 ```js
 localStorage.removeItem('agOriginalLanguageDebug')

@@ -9,7 +9,7 @@ Layout:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 import json
 import re
@@ -18,7 +18,7 @@ import sys
 ROOT = Path(__file__).parent
 SRC = ROOT / 'src'
 OUT = ROOT / 'filters'
-VERSION = '0.8.2'
+VERSION = '0.9.0'
 NAME = 'Untranslate Web'
 # The only place the repository is named. GitHub redirects renamed repositories,
 # raw.githubusercontent.com included, but new installs should use the current name.
@@ -69,6 +69,24 @@ GOOGLE_AI_SELECTORS = [
     '[role="listitem"]:has(a[href*="udm=50"]):not(:has(a:not([href*="udm=50"])))',
 ]
 
+@dataclass(frozen=True)
+class Probe:
+    """A selector a module depends on, used only by the userscript's diagnostics.
+
+    "Copy diagnostics" in Settings reports every probe's match count and trimmed
+    snippets of the matches. In debug mode (localStorage agOriginalLanguageDebug=1)
+    a probe with check=True warns once when it matches nothing on a page where it
+    should, which is how a site's layout change shows up before a module "fails".
+    """
+    name: str
+    selector: str
+    page: str = ''       # JS regex tested against location.pathname + location.search; '' = every page
+    check: bool = True   # warn in debug mode when it matches nothing
+    when: str = ''       # only check when this selector matches (the content the probe needs is there)
+    context: str = ''    # diagnostics snippet of closest(context) instead of the match itself
+    snippets: int = 2    # how many matches the diagnostics include
+
+
 REDDIT = ['reddit.com']
 LEARN = ['learn.microsoft.com']
 PROXIES = ['translate.google.com', 'translate.goog']
@@ -77,6 +95,53 @@ YOUTUBE_ALL = ['youtube.com', 'youtube-nocookie.com']
 SOCIAL = ['x.com', 'twitter.com', 'linkedin.com', 'facebook.com',
           'instagram.com', 'threads.net', 'threads.com']
 YOUTUBE_EXPERIMENTAL = ['www.youtube.com', 'm.youtube.com']
+
+# Pages where the probes apply, tested against location.pathname + location.search.
+# Google Search: the result list, not Images, AI Mode or other tabs (udm=, tbm=).
+GOOGLE_SERP = r'^/search\?(?!(?:.*&)?(?:udm|tbm)=)'
+YOUTUBE_HOME = r'^/(?:\?|$)'
+YOUTUBE_SEARCH = r'^/results\?'
+YOUTUBE_WATCH = r'^/watch\?'
+# Title links of the current YouTube video cards (Home, Search, related videos).
+YOUTUBE_LOCKUP_TITLES = ', '.join([
+    'yt-lockup-view-model a.yt-lockup-metadata-view-model__title',
+    'yt-lockup-view-model a.ytLockupMetadataViewModelTitle',
+    'yt-lockup-view-model a.yt-lockup-metadata-view-model-wiz__title',
+])
+YOUTUBE_CARD = 'yt-lockup-view-model, ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer'
+# Google result cards whose title has Google's "Translated by Google · See original" toggle.
+GOOGLE_TOGGLE_CARDS = '.MjjYud:has(span[jsaction][role="button"]), [data-dsrp]:has(span[jsaction][role="button"])'
+
+GOOGLE_SEARCH_PROBES = (
+    Probe('Result list', '#search, #rso', GOOGLE_SERP, snippets=0),
+    Probe('Result cards', '.MjjYud, [data-dsrp]', GOOGLE_SERP, when='#rso a[href] h3', snippets=1),
+    Probe('Cards with a translate toggle', GOOGLE_TOGGLE_CARDS, GOOGLE_SERP, check=False, snippets=3),
+    Probe('Reddit results', '.MjjYud:has(a[href*="reddit.com/r/"])', GOOGLE_SERP, check=False, snippets=1),
+)
+GOOGLE_NO_AI_PROBES = (
+    # The folsrch content arrives later than the wrapper; with the content there but
+    # no wrapper match, the CSS no longer hides the block before it is painted.
+    Probe('AI Overview wrapper', 'div.M8OgIe[jsname="Ya7sxe"], div.M8OgIe:has(> * > #oFNiHe)', GOOGLE_SERP,
+          when='[data-async-type="folsrch"]', snippets=1),
+    Probe('AI Overview content', '[data-async-type="folsrch"], #m-x-content', GOOGLE_SERP, check=False, snippets=1),
+    Probe('AI Mode links', 'a[href*="udm=50"]', GOOGLE_SERP, check=False, snippets=1),
+)
+YOUTUBE_TITLE_PROBES = (
+    Probe('Home video titles', f'ytd-rich-grid-media a#video-title-link, {YOUTUBE_LOCKUP_TITLES}', YOUTUBE_HOME,
+          when='ytd-browse a[href^="/watch?v="]', context=YOUTUBE_CARD),
+    Probe('Search result titles', f'ytd-video-renderer a#video-title, {YOUTUBE_LOCKUP_TITLES}', YOUTUBE_SEARCH,
+          when='ytd-search a[href^="/watch?v="]', context=YOUTUBE_CARD),
+    Probe('Watch page title', '#title h1 yt-formatted-string', YOUTUBE_WATCH, when='ytd-watch-metadata'),
+    Probe('Related video titles', f'ytd-compact-video-renderer a#video-title, {YOUTUBE_LOCKUP_TITLES}', YOUTUBE_WATCH,
+          when='#related a[href^="/watch?v="]', context=YOUTUBE_CARD),
+)
+YOUTUBE_AUDIO_PROBES = (Probe('Player', '#movie_player', YOUTUBE_WATCH, when='ytd-watch-flexy', snippets=0),)
+YOUTUBE_DETAILS_PROBES = (
+    Probe('Description', '#description-inline-expander yt-attributed-string', YOUTUBE_WATCH, when='ytd-watch-metadata', snippets=1),
+    Probe('Channel name', 'ytd-watch-metadata ytd-video-owner-renderer ytd-channel-name a', YOUTUBE_WATCH,
+          when='ytd-watch-metadata', snippets=1),
+)
+LEARN_PROBES = (Probe('Machine-translation marker', 'meta[name="ms.translationtype"]', check=False, snippets=1),)
 EXPERIMENTAL_SRC = ROOT / 'experimental' / 'src'
 
 
@@ -100,6 +165,7 @@ class Module:
     network: tuple[str, ...] = ()      # network rules, valid in AdGuard and uBlock Origin
     subscription: tuple[str, str, str] | None = None  # own AdGuard list: (filename, title, description)
     note: str = ''                     # comment above the rule in the experimental list
+    probes: tuple[Probe, ...] = ()     # userscript diagnostics and debug-mode selector health check
 
     @property
     def default(self) -> bool:
@@ -118,25 +184,29 @@ MODULES = [
            subscription=('reddit.txt', 'Reddit', 'Remove Reddit translation URL parameters.')),
     Module('google-search', 'Google Search', 'Switch translated results back to the original; restore Reddit titles', 'main',
            tuple(GOOGLE_DOMAINS), 'google-search.js',
-           subscription=('google-search.txt', 'Google Search', 'Restore verified organic search results; preserve AI features.')),
+           subscription=('google-search.txt', 'Google Search', 'Restore verified organic search results; preserve AI features.'),
+           probes=GOOGLE_SEARCH_PROBES),
     Module('google-proxy', 'Google Translate', 'Leave translate.goog proxy pages for the original site', 'main', tuple(PROXIES),
            'google-proxy.js',
            subscription=('google-translate.txt', 'Google Translate', 'Bypass full-page translation proxies.')),
     Module('microsoft-learn', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs', 'main',
            tuple(LEARN), 'microsoft-learn.js',
-           subscription=('microsoft-learn.txt', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs.')),
+           subscription=('microsoft-learn.txt', 'Microsoft Learn', 'Open the original English page instead of machine-translated docs.'),
+           probes=LEARN_PROBES),
     Module('youtube-titles', 'YouTube', 'Original video titles', 'main', tuple(YOUTUBE_WWW), 'youtube-titles.js',
-           subscription=('youtube-titles.txt', 'YouTube Titles', 'Prefer original video titles.')),
+           subscription=('youtube-titles.txt', 'YouTube Titles', 'Prefer original video titles.'),
+           probes=YOUTUBE_TITLE_PROBES),
     Module('youtube-audio', 'YouTube', 'Original audio track instead of AI dubbing', 'main', tuple(YOUTUBE_ALL), 'youtube-audio.js',
-           subscription=('youtube-audio.txt', 'YouTube Audio', 'Prefer original audio tracks.')),
+           subscription=('youtube-audio.txt', 'YouTube Audio', 'Prefer original audio tracks.'),
+           probes=YOUTUBE_AUDIO_PROBES),
     Module('social-originals', 'Social sites', 'Click "Show original" on X, LinkedIn, Facebook, Instagram and Threads', 'optional',
            tuple(SOCIAL), 'social-originals.js'),
     Module('youtube-details', 'YouTube', 'Original descriptions and channel names', 'optional', tuple(YOUTUBE_WWW),
-           'youtube-details.js'),
+           'youtube-details.js', probes=YOUTUBE_DETAILS_PROBES),
     # The AdGuard and uBlock lists get only the selectors; the userscript also runs
     # google-no-ai.js, which collapses the wrappers around the AI Overview.
     Module('google-no-ai', 'Google Search', 'Hide AI Overviews and AI Mode', 'extra', tuple(GOOGLE_DOMAINS),
-           'google-no-ai.js', css=tuple(GOOGLE_AI_SELECTORS)),
+           'google-no-ai.js', css=tuple(GOOGLE_AI_SELECTORS), probes=GOOGLE_NO_AI_PROBES),
     Module('youtube-thumbnails', 'YouTube', 'Original thumbnails instead of translated ones', 'experimental',
            tuple(YOUTUBE_EXPERIMENTAL), EXPERIMENTAL_SRC / 'youtube-thumbnails.js',
            note='YouTube: replace translated thumbnails with the original (idea: YouG-o/YouTube-No-Translation).'),
@@ -151,6 +221,28 @@ MODULES = [
            note='Google Search: original titles for YouTube results via oEmbed; switches itself off if blocked (idea: lnoss/no-google-search-translation).'),
 ]
 MODULE = {module.id: module for module in MODULES}
+
+
+def selector_parts(selector: str) -> list[str]:
+    """Split a selector list on its top-level commas (not those inside :has() or :not())."""
+    parts, depth, start = [], 0, 0
+    for index, char in enumerate(selector):
+        depth += {'(': 1, ')': -1}.get(char, 0)
+        if char == ',' and depth == 0:
+            parts.append(selector[start:index].strip())
+            start = index + 1
+    return [*parts, selector[start:].strip()]
+
+
+def stale_probes() -> list[str]:
+    """Checked probes must name selectors the module really uses, so a selector changed in
+    a module cannot leave its health check testing the old one."""
+    stale = []
+    for module in MODULES:
+        used = '\n'.join(module.css) + (expand(source_path(module.source).read_text(encoding='utf-8')) if module.source else '')
+        stale += [f'{module.id}: {part}' for probe in module.probes if probe.check
+                  for part in selector_parts(probe.selector) if part not in used]
+    return stale
 assert len(MODULE) == len(MODULES), 'Duplicate module id'
 assert all(m.group in {'main', 'extra', 'optional', 'experimental'} for m in MODULES)
 
@@ -306,7 +398,7 @@ def ublock_filter(no_ai: bool = False) -> str:
     ]) + '\n'
 
 
-USERSCRIPT_GRANTS = ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest']
+USERSCRIPT_GRANTS = ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest', 'GM_setClipboard']
 
 
 def userscript_css(module: Module) -> str:
@@ -328,13 +420,15 @@ def userscript_module(module: Module, part: str) -> str:
     condition = f'on({json.dumps(list(module.domains))}) && enabled({json.dumps(module.id)})'
     body = userscript_css(module) if part == 'css' else compile_code(module.source)
     return (f'  // {module.id} ({module.group}, {part})\n'
-            f'  if ({condition}) {{ try {{ {body} }} catch (error) {{ agFailed({json.dumps(module.id)}, error); }} }}')
+            f'  if ({condition}) {{ agStarted.add({json.dumps(module.id)}); '
+            f'try {{ {body} }} catch (error) {{ agFailed({json.dumps(module.id)}, error); }} }}')
 
 
 def userscript() -> str:
     """Every module in one script; the settings panel decides which ones run."""
     domains = list(dict.fromkeys(d for module in MODULES for d in module.domains))
-    manifest = [{'id': m.id, 'site': m.site, 'label': m.label, 'group': m.group, 'enabled': m.default} for m in MODULES]
+    manifest = [{'id': m.id, 'site': m.site, 'label': m.label, 'group': m.group, 'enabled': m.default,
+                 'domains': list(m.domains), 'probes': [asdict(probe) for probe in m.probes]} for m in MODULES]
     runtime = (SRC / 'userscript' / 'runtime.js').read_text(encoding='utf-8').replace('__VERSION__', VERSION)
     lines = [
         '// ==UserScript==',
@@ -418,6 +512,10 @@ def build_outputs() -> dict[Path, str]:
 
 def main() -> int:
     check = '--check' in sys.argv[1:]
+    stale = stale_probes()
+    if stale:
+        print('Probe selectors not used by their module, update the probes in build.py: ' + '; '.join(stale), file=sys.stderr)
+        return 1
     outputs = build_outputs()
     status = write_outputs(outputs, check, 'python build.py')
     extra = unexpected_files(OUT, set(outputs))

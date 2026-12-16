@@ -1,11 +1,11 @@
 {
   "name": "untranslate-web",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "private": true,
   "description": "Build and test tooling for the Original Language filters.",
   "license": "MIT",
   "scripts": {
-    "test": "node tests/smoke.cjs && node tests/google.cjs && node tests/features.cjs"
+    "test": "node tests/smoke.cjs && node tests/google.cjs && node tests/features.cjs && node tests/diagnostics.cjs"
   },
   "devDependencies": {
     "jsdom": "^25.0.1"
