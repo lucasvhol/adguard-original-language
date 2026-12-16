@@ -1,6 +1,7 @@
 // ==UserScript==
 // @name         Untranslate Web
 // @namespace    https://github.com/lucasvhol/untranslate-web
+// @author       lucasvhol
 // @version      0.8.0
 // @description  Stop automatic translation on Google, YouTube, Reddit, Microsoft Learn and social sites. Settings in the userscript menu.
 // @homepageURL  https://github.com/lucasvhol/untranslate-web

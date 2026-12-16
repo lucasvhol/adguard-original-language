@@ -322,6 +322,7 @@ def userscript() -> str:
         '// ==UserScript==',
         f'// @name         {NAME}',
         f'// @namespace    {REPO}',
+        '// @author       lucasvhol',
         f'// @version      {VERSION}',
         '// @description  Stop automatic translation on Google, YouTube, Reddit, Microsoft Learn and social sites. Settings in the userscript menu.',
         f'// @homepageURL  {REPO}',
