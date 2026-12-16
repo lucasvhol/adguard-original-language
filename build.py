@@ -18,7 +18,7 @@ import sys
 ROOT = Path(__file__).parent
 SRC = ROOT / 'src'
 OUT = ROOT / 'filters'
-VERSION = '0.8.0'
+VERSION = '0.8.1'
 NAME = 'Untranslate Web'
 # The only place the repository is named. GitHub redirects renamed repositories,
 # raw.githubusercontent.com included, but new installs should use the current name.
@@ -127,8 +127,10 @@ MODULES = [
            tuple(SOCIAL), 'social-originals.js'),
     Module('youtube-details', 'YouTube', 'Original descriptions and channel names', 'optional', tuple(YOUTUBE_WWW),
            'youtube-details.js'),
+    # The AdGuard and uBlock lists get only the selectors; the userscript also runs
+    # google-no-ai.js, which collapses the wrappers around the AI Overview.
     Module('google-no-ai', 'Google Search', 'Hide AI Overviews and AI Mode', 'extra', tuple(GOOGLE_DOMAINS),
-           css=tuple(GOOGLE_AI_SELECTORS)),
+           'google-no-ai.js', css=tuple(GOOGLE_AI_SELECTORS)),
     Module('youtube-thumbnails', 'YouTube', 'Original thumbnails instead of translated ones', 'experimental',
            tuple(YOUTUBE_EXPERIMENTAL), EXPERIMENTAL_SRC / 'youtube-thumbnails.js',
            note='YouTube: replace translated thumbnails with the original (idea: YouG-o/YouTube-No-Translation).'),
@@ -301,16 +303,26 @@ def ublock_filter(no_ai: bool = False) -> str:
 USERSCRIPT_GRANTS = ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest']
 
 
-def userscript_module(module: Module) -> str:
-    """One module of the userscript, guarded by its sites and its saved on/off setting."""
+def userscript_css(module: Module) -> str:
+    """The module's cosmetic selectors as a <style> added at document-start, before the
+    page is parsed, so hidden blocks are never painted.
+
+    One rule per selector: a selector the browser does not understand (:has() in an old
+    engine) drops only its own rule, not the whole list."""
+    css = '\n'.join(f'{selector} {{ display: none !important; }}' for selector in module.css)
+    return (f'const style = document.createElement("style"); style.textContent = {json.dumps(css)}; '
+            '(document.head || document.documentElement).append(style);')
+
+
+def userscript_module(module: Module, part: str) -> str:
+    """One part ('css' or 'js') of a module, guarded by its sites and its saved setting.
+
+    Each part runs in its own try block, so a module that throws (a site changed, an API
+    is missing) cannot stop the modules after it."""
     condition = f'on({json.dumps(list(module.domains))}) && enabled({json.dumps(module.id)})'
-    if module.source:
-        body = compile_code(module.source)
-    else:
-        css = ',\n'.join(module.css) + ' { display: none !important; }'
-        body = (f'const style = document.createElement("style"); style.textContent = {json.dumps(css)}; '
-                '(document.head || document.documentElement).append(style);')
-    return f'  // {module.id} ({module.group})\n  if ({condition}) {{ {body} }}'
+    body = userscript_css(module) if part == 'css' else compile_code(module.source)
+    return (f'  // {module.id} ({module.group}, {part})\n'
+            f'  if ({condition}) {{ try {{ {body} }} catch (error) {{ agFailed({json.dumps(module.id)}, error); }} }}')
 
 
 def userscript() -> str:
@@ -351,7 +363,9 @@ def userscript() -> str:
         "  'use strict';",
         f'  const AG_MODULES = {json.dumps(manifest)};',
         *[f'  {line}' if line else '' for line in runtime.splitlines()],
-        *[userscript_module(module) for module in MODULES],
+        # Cosmetic rules first: they are what must be in place before the first paint.
+        *[userscript_module(module, 'css') for module in MODULES if module.css],
+        *[userscript_module(module, 'js') for module in MODULES if module.source],
         '})();',
     ]
     return '\n'.join(lines) + '\n'

@@ -811,6 +811,77 @@ async function testUserscriptSettingsPanel() {
   window.close();
 }
 
+// The userscript must collapse the whole AI Overview block (heading, reserved height,
+// "Show more"), not only the AI content, and never anything organic.
+async function testUserscriptNoAiCollapse() {
+  const aiBlock = id => `<div id="${id}" data-hveid="ai"><div role="heading">AI Overview</div>` +
+    '<div style="min-height:400px"><div data-async-type="folsrch">AI text ' +
+    '<a href="https://source.example/">source</a></div></div>' +
+    '<div><a href="https://support.google.com/websearch">Learn more</a><div role="button">Show more</div></div></div>';
+  const organic = '<div class="MjjYud" id="organic"><a href="https://example.com/"><h3>organic</h3></a></div>';
+  const paa = '<div id="paa"><div data-initq="q">People also ask</div></div>';
+  const run = (html, settings) => {
+    const dom = page(html, 'https://www.google.com/search?q=x');
+    Object.assign(dom.window, { GM_getValue: (key, fallback) => (key === 'settings' ? settings : fallback), GM_setValue() {} });
+    dom.window.eval(read('original-language.user.js'));
+    return dom;
+  };
+  const hiddenIn = window => id => window.getComputedStyle(window.document.getElementById(id)).display === 'none';
+
+  // Present at load: the outer AI block goes, its siblings stay.
+  let dom = run(`<div id="search"><div id="rso"><div id="top">${aiBlock('ai')}${paa}</div>${organic}</div></div>`, { 'google-no-ai': true });
+  let hidden = hiddenIn(dom.window);
+  assert.ok(hidden('ai'), 'The whole AI block is collapsed, with its heading and Show more');
+  assert.ok(!hidden('top') && !hidden('paa') && !hidden('organic'));
+  dom.window.close();
+
+  // Streamed: the container looks empty when the AI block arrives, then a result
+  // is parsed into it. The collapse moves down before the next paint.
+  dom = run('<div id="search"><div id="rso"></div></div>', { 'google-no-ai': true });
+  const { document } = dom.window;
+  hidden = hiddenIn(dom.window);
+  const box = document.createElement('div');
+  box.id = 'box';
+  document.getElementById('rso').append(box);
+  box.insertAdjacentHTML('beforeend', aiBlock('streamed'));
+  await sleep(0);
+  assert.ok(hidden('box'), 'Collapses as far up as nothing else is kept');
+  box.insertAdjacentHTML('beforeend', organic);
+  await sleep(0);
+  assert.ok(!hidden('box') && !hidden('organic'), 'A result parsed later is never hidden');
+  assert.ok(hidden('streamed'));
+  dom.window.close();
+
+  // Off by default: nothing is hidden.
+  dom = run(`<div id="search"><div id="rso">${aiBlock('ai')}</div></div>`, null);
+  assert.ok(!hiddenIn(dom.window)('ai'));
+  dom.window.close();
+}
+
+// Cosmetic rules run before any script module, one CSS rule per selector, and a
+// module that throws does not stop the ones after it.
+function testUserscriptIsolation() {
+  const source = read('original-language.user.js');
+  const firstJs = source.indexOf(', js)');
+  const css = source.indexOf('// google-no-ai (extra, css)');
+  assert.ok(css > 0 && css < firstJs, 'Cosmetic rules come before every script module');
+  const style = JSON.parse(source.slice(source.indexOf('style.textContent = ', css) + 20).match(/^"(?:[^"\\]|\\.)*"/)[0]);
+  assert.equal(style.split('\n').length, (style.match(/display: none !important/g) || []).length, 'One rule per selector');
+  assert.equal((source.match(/catch \(error\) \{ agFailed\(/g) || []).length,
+    (source.match(/^ {2}\/\/ [a-z-]+ \([a-z]+, (css|js)\)$/gm) || []).length, 'Every module part is isolated');
+  // The cosmetic part fails here (this stub document has no createElement); the
+  // modules after it still install, and the failure is reported.
+  const warnings = [];
+  const window = { addEventListener() {} };
+  vm.runInNewContext(source, { window, URL, console: { warn: (...args) => warnings.push(args), debug() {} },
+    localStorage: { getItem: () => null }, location: { hostname: 'www.google.de', pathname: '/search', href: 'https://www.google.de/search?q=x', replace() {} },
+    document: { readyState: 'complete', documentElement: { nodeType: 9, querySelectorAll: () => [] }, addEventListener() {}, querySelectorAll: () => [], querySelector: () => null },
+    GM_getValue: (key, fallback) => (key === 'settings' ? { 'google-no-ai': true } : fallback), GM_setValue() {},
+    history: {}, addEventListener() {}, setTimeout() {}, MutationObserver: class { observe() {} } });
+  assert.ok(window.__agOriginalGoogleSearchInstalled, 'Later modules still run');
+  assert.ok(warnings.some(args => String(args[0]).includes('google-no-ai failed')));
+}
+
 function testUblockList() {
   for (const file of ['ublock-origin.txt', 'ublock-origin-no-ai.txt']) {
     const rules = read(file).split('\n').filter(line => line && !line.startsWith('!'));
@@ -889,6 +960,8 @@ async function main() {
   testDebugIsOptIn();
   testUserscript();
   await testUserscriptSettingsPanel();
+  await testUserscriptNoAiCollapse();
+  testUserscriptIsolation();
   testUblockList();
   testModularFilters();
   testNoAiVariant();

@@ -240,7 +240,7 @@ flowchart TD
 | Content restoration | Reveal Google's original result pairs or request YouTube oEmbed metadata |
 | Player integration | Select YouTube's original audio track through its player API |
 | Redirects | Open the original site instead of a translation proxy |
-| Cosmetic rules | Hide Google AI entry points when enabled |
+| Cosmetic rules | Hide Google AI entry points when enabled. The userscript adds them before the page is parsed and also collapses the empty wrappers around the AI Overview |
 
 ### Keeping a translated page
 
