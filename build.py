@@ -2,16 +2,33 @@
 
     python build.py           write the generated files
     python build.py --check   fail if the generated files are out of date
+
+Layout:
+    src/        readable JavaScript sources (src/lib/ holds shared @include helpers)
+    filters/    generated lists and userscript, the files people subscribe to
+    *.txt, original-language.user.js in the repository root
+                generated legacy copies at the pre-0.7.0 URLs, see LEGACY_UNTIL
 """
+from __future__ import annotations
+
 from pathlib import Path
 import json
 import re
 import sys
 
 ROOT = Path(__file__).parent
-VERSION = '0.6.1'
+SRC = ROOT / 'src'
+OUT = ROOT / 'filters'
+VERSION = '0.7.0'
 REPO = 'https://github.com/lucasvhol/adguard-original-language'
 RAW = 'https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main'
+RAW_FILTERS = f'{RAW}/filters'
+
+# Before 0.7.0 the generated files lived in the repository root. raw.githubusercontent.com
+# cannot redirect and AdGuard ignores list-level redirect headers, so existing
+# subscriptions only keep updating if a copy stays at the old URL. The copies carry a
+# "moved" notice; delete them (LEGACY_UNTIL and legacy_copy) after this date.
+LEGACY_UNTIL = '2027-03-31'
 
 # From https://www.google.com/supported_domains. Listed explicitly because AdGuard
 # does not support TLD wildcards (www.google.*) in every MV3 context.
@@ -53,15 +70,20 @@ SOCIAL = ['x.com', 'twitter.com', 'linkedin.com', 'facebook.com',
 
 
 def expand(source: str) -> str:
-    """Replace /* @include path */ markers with that file's contents."""
+    """Replace /* @include path */ markers with that file's contents (paths relative to src/)."""
     return re.sub(r'/\*\s*@include\s+(\S+)\s*\*/',
-                  lambda match: (ROOT / match.group(1)).read_text(encoding='utf-8'),
+                  lambda match: (SRC / match.group(1)).read_text(encoding='utf-8'),
                   source)
 
 
-def compile_code(filename: str) -> str:
+def source_path(source: str | Path) -> Path:
+    """A bare name is a module in src/; a Path is used as given (experimental modules)."""
+    return source if isinstance(source, Path) else SRC / source
+
+
+def compile_code(source: str | Path) -> str:
     """Return a source file as one line, which is what a filter rule requires."""
-    source = expand((ROOT / filename).read_text(encoding='utf-8'))
+    source = expand(source_path(source).read_text(encoding='utf-8'))
     source = re.sub(r'/\*.*?\*/', '', source, flags=re.S)
     code = ' '.join(
         re.sub(r'\s+//.*$', '', line).strip()
@@ -71,7 +93,7 @@ def compile_code(filename: str) -> str:
     return code.replace('__VERSION__', VERSION)
 
 
-def rule(domains: list[str], filename: str) -> str:
+def rule(domains: list[str], filename: str | Path) -> str:
     return f"{','.join(domains)}#%#{compile_code(filename)}"
 
 
@@ -99,7 +121,7 @@ def main_filter(no_ai: bool = False) -> str:
         f'! Version: {VERSION}',
         '! Expires: 3 days',
         f'! Homepage: {REPO}',
-        f'! Subscription: {RAW}/{filename}',
+        f'! Subscription: {RAW_FILTERS}/{filename}',
         '! Source: https://greasyfork.org/en/scripts/570066-google-search-no-auto-translate (MIT, adapted)',
         '! Source: https://github.com/zpix1/yt-anti-translate (MIT core, adapted)',
         '! Requires a TRUSTED AdGuard custom filter and browser User Scripts permission for JavaScript rules.',
@@ -132,7 +154,7 @@ def optional_filter() -> str:
         f'! Version: {VERSION}',
         '! Expires: 3 days',
         f'! Homepage: {REPO}',
-        f'! Subscription: {RAW}/optional-social-originals.txt',
+        f'! Subscription: {RAW_FILTERS}/optional-social-originals.txt',
         '! Requires trusted JS rules. Test before keeping this filter enabled.',
         rule(SOCIAL, 'social-originals.js'),
         rule(YOUTUBE_WWW, 'youtube-details.js'),
@@ -159,7 +181,7 @@ def module_filters() -> dict[str, str]:
             f'! Version: {VERSION}',
             '! Expires: 3 days',
             f'! Homepage: {REPO}',
-            f'! Subscription: {RAW}/{filename}',
+            f'! Subscription: {RAW_FILTERS}/{filename}',
             '! Requires a TRUSTED AdGuard custom filter for JavaScript rules.',
             '! Do not combine with the all-in-one filter.',
             '!',
@@ -171,7 +193,7 @@ def module_filters() -> dict[str, str]:
         f'! Version: {VERSION}',
         '! Expires: 3 days',
         f'! Homepage: {REPO}',
-        f'! Subscription: {RAW}/google-no-ai.txt',
+        f'! Subscription: {RAW_FILTERS}/google-no-ai.txt',
         '! Can be combined with the main filter or the individual subscriptions.',
         '! Already included in original-language-no-ai-adguard.txt.',
         '!',
@@ -199,8 +221,8 @@ def userscript() -> str:
         f'// @version      {VERSION}',
         '// @description  Stop unwanted automatic translation on Google, YouTube, Reddit and social sites.',
         f'// @homepageURL  {REPO}',
-        f'// @updateURL    {RAW}/original-language.user.js',
-        f'// @downloadURL  {RAW}/original-language.user.js',
+        f'// @updateURL    {RAW_FILTERS}/original-language.user.js',
+        f'// @downloadURL  {RAW_FILTERS}/original-language.user.js',
         f'// @supportURL   {REPO}/issues',
         f'// @icon         {RAW}/assets/icon.svg',
         '// @license      MIT',
@@ -246,32 +268,78 @@ def userscript() -> str:
     return '\n'.join(lines) + '\n'
 
 
-def main() -> int:
-    outputs = {
+def legacy_copy(filename: str, content: str) -> str:
+    """The same list or script at its pre-0.7.0 root URL, with a notice to re-subscribe."""
+    new_url = f'{RAW_FILTERS}/{filename}'
+    if filename.endswith('.user.js'):
+        # Userscript managers adopt the new @updateURL with this update, so the
+        # move is automatic for them; the comment only explains it.
+        marker = '// ==/UserScript==\n'
+        notice = (f'// MOVED: this copy at the old address stops updating after {LEGACY_UNTIL}.\n'
+                  f'// MOVED: your manager switches to {new_url} automatically with this update.\n')
+        return content.replace(marker, marker + notice, 1)
+    title, rest = content.split('\n', 1)
+    if not title.startswith('! Title: '):
+        raise ValueError(f'{filename}: first line must be the title')
+    return '\n'.join([
+        f'{title} (MOVED, re-subscribe)',
+        f'! MOVED: this URL is deprecated and stops updating after {LEGACY_UNTIL}.',
+        f'! Re-subscribe with: {new_url}',
+        f'! Then remove this subscription. See {REPO}#quick-install',
+    ]) + '\n' + rest
+
+
+def write_outputs(outputs: dict[Path, str], check: bool, command: str) -> int:
+    """Write the files, or with check=True report any that differ from what is on disk."""
+    stale = []
+    for target, content in outputs.items():
+        # Bytes, not text mode: Windows would otherwise write CRLF line endings.
+        data = content.encode('utf-8')
+        name = target.relative_to(ROOT).as_posix()
+        if check:
+            if not target.exists() or target.read_bytes() != data:
+                stale.append(name)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            print(f'{name}: {len(data):,} bytes')
+    if stale:
+        print(f'Out of date, run {command}: ' + ', '.join(stale), file=sys.stderr)
+        return 1
+    return 0
+
+
+def unexpected_files(directory: Path, expected: set[Path]) -> list[str]:
+    """Leftovers of a renamed or removed output, which would otherwise keep being served."""
+    return sorted(p.relative_to(ROOT).as_posix() for p in directory.iterdir()
+                  if p.is_file() and p not in expected)
+
+
+def build_outputs() -> dict[Path, str]:
+    filters = {
         'original-language-adguard.txt': main_filter(),
         'original-language-no-ai-adguard.txt': main_filter(no_ai=True),
         'optional-social-originals.txt': optional_filter(),
         'original-language.user.js': userscript(),
         **module_filters(),
     }
+    return {
+        **{OUT / name: content for name, content in filters.items()},
+        **{ROOT / name: legacy_copy(name, content) for name, content in filters.items()},
+    }
+
+
+def main() -> int:
     check = '--check' in sys.argv[1:]
-    stale = []
-    for filename, content in outputs.items():
-        target = ROOT / filename
-        # Bytes, not text mode: Windows would otherwise write CRLF line endings.
-        data = content.encode('utf-8')
-        if check:
-            if not target.exists() or target.read_bytes() != data:
-                stale.append(filename)
-        else:
-            target.write_bytes(data)
-            print(f'{filename}: {len(data):,} bytes')
-    if stale:
-        print('Out of date, run python build.py: ' + ', '.join(stale), file=sys.stderr)
-        return 1
-    if check:
+    outputs = build_outputs()
+    status = write_outputs(outputs, check, 'python build.py')
+    extra = unexpected_files(OUT, set(outputs))
+    if extra:
+        print('Not produced by build.py, delete or add to it: ' + ', '.join(extra), file=sys.stderr)
+        status = 1
+    if check and not status:
         print('Generated files are up to date.')
-    return 0
+    return status
 
 
 if __name__ == '__main__':

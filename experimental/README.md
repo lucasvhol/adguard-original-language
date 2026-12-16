@@ -3,14 +3,16 @@
 An **add-on** list that you subscribe to *next to* one of the main Original Language filters. It doesn't replace any of them. Nothing outside `experimental/` is changed or read at runtime, and the main filters, the userscript and `npm test` are untouched.
 
 ```
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/experimental/original-language-experimental-adguard.txt
+https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/experimental/filters/original-language-experimental-adguard.txt
 ```
 
 Add it as a **trusted** custom filter in AdGuard, the same way as the main list. Every module is untested on live sites. If something breaks, disable this list first.
 
+If you subscribed to `experimental/original-language-experimental-adguard.txt` (without `filters/`), that copy keeps updating until 2027-03-31. Add the URL above and remove the old one.
+
 ## Modules
 
-| Module | Sites | What it does | Idea from |
+| Module (`src/`) | Sites | What it does | Idea from |
 |---|---|---|---|
 | `youtube-thumbnails.js` | www/m.youtube.com | Swaps localized thumbnails (`i.ytimg.com/vi_lc/<id>/…_<lang>.jpg`) for `i.ytimg.com/vi/<id>/hqdefault.jpg`. It runs at document-start, so the swap happens before paint. If the original fails to load, the translated image comes back. | YouTube-No-Translation |
 | `youtube-captions.js` | www.youtube.com | When captions come up **auto-translated** (the active track has `translationLanguage`), it shows the same track untranslated. It never turns captions on or off, and it only checks once per video, so if you pick auto-translate again yourself, that choice stays. | YouTube-No-Translation |
@@ -26,12 +28,12 @@ lnoss calls oEmbed from the extension background, which has a host permission. A
 ## Build and test
 
 ```
-python experimental/build_experimental.py           # writes the .txt
+python experimental/build_experimental.py           # writes filters/*.txt and the legacy copy
 python experimental/build_experimental.py --check
 node experimental/tests/experimental.cjs            # jsdom behaviour tests
 ```
 
-The build imports `build.py` read-only (its `rule()` compiler and `GOOGLE_DOMAINS`), so the rules are compiled exactly like the main ones. These checks aren't in CI yet, which keeps the existing workflow unchanged.
+The build imports `build.py` read-only (its `rule()` compiler, `GOOGLE_DOMAINS` and output helpers), so the rules are compiled exactly like the main ones. CI runs both checks in a separate `experimental` job, so a failure there never marks the main filters red.
 
 ## Review of the three projects
 
