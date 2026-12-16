@@ -6,6 +6,8 @@
    permission. A filter runs inside google.com, so it only works if YouTube
    answers cross-origin requests. The first blocked request switches the module
    off for the tab, so a failing setup costs one request, not one per result.
+   In the userscript, agUserscriptFetchJson (GM_xmlhttpRequest, defined by
+   src/userscript/runtime.js) is used instead, which has no CORS limit.
    The Google title is kept as a tooltip. */
 (() => {
   'use strict';
@@ -15,7 +17,9 @@
 
   const offKey = 'agExperimentalOembedBlocked';
   const storage = (() => { try { return sessionStorage; } catch (_) { return null; } })();
-  if (storage?.getItem(offKey) === '1') return;
+  // Only defined inside the userscript; undefined (never a ReferenceError) in AdGuard.
+  const viaUserscript = typeof agUserscriptFetchJson === 'function' ? agUserscriptFetchJson : null;
+  if (!viaUserscript && storage?.getItem(offKey) === '1') return;
 
   const concurrency = 2;
   const timeoutMs = 5000;
@@ -42,16 +46,23 @@
     return a === b || (a.length >= 10 && b.startsWith(a));
   };
 
+  const oembed = id => 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id);
+  const titleIn = data => (typeof data?.title === 'string' ? data.title : null);
   const pump = () => {
     while (!blocked && active < concurrency && queue.length) {
       const { id, resolve } = queue.shift();
       active += 1;
+      if (viaUserscript) {
+        // Resolves to null on any failure, so one bad video never switches the module off.
+        viaUserscript(oembed(id), timeoutMs).then(data => resolve(titleIn(data)))
+          .finally(() => { active -= 1; pump(); });
+        continue;
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
-      const url = 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id);
-      fetch(url, { credentials: 'omit', mode: 'cors', signal: controller.signal })
+      fetch(oembed(id), { credentials: 'omit', mode: 'cors', signal: controller.signal })
         .then(response => (response.ok ? response.json() : null))
-        .then(data => resolve(typeof data?.title === 'string' ? data.title : null))
+        .then(data => resolve(titleIn(data)))
         .catch(error => {
           resolve(null);
           if (error?.name === 'AbortError') return;

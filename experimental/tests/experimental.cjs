@@ -143,6 +143,21 @@ async function testGoogleYouTube() {
   assert.equal(blocked.window.sessionStorage.getItem('agExperimentalOembedBlocked'), '1');
   await sleep(50);
   blocked.window.close();
+
+  // In the userscript, agUserscriptFetchJson (GM_xmlhttpRequest) replaces fetch: no CORS
+  // limit, and a failed lookup never switches the module off.
+  const gm = page('<div id="search">' + result('fffffffffff', 'Título') + result('ggggggggggg', 'Outro') + '</div>', 'https://www.google.com/search?q=demo');
+  gm.window.sessionStorage.setItem('agExperimentalOembedBlocked', '1');
+  let fetched = 0;
+  gm.window.fetch = async () => { fetched += 1; };
+  gm.window.agUserscriptFetchJson = async url => (url.includes('fffffffffff') ? { title: 'Original' } : null);
+  gm.window.eval(compiled('__agExperimentalGoogleYouTubeInstalled'));
+  await sleep(50);
+  const gmTitles = gm.window.document.querySelectorAll('h3');
+  assert.equal(gmTitles[0].textContent, 'Original');
+  assert.equal(gmTitles[1].textContent, 'Outro', 'a failed lookup leaves the title alone');
+  assert.equal(fetched, 0, 'page fetch is not used');
+  gm.window.close();
 }
 
 (async () => {

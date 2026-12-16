@@ -1,9 +1,11 @@
 # Experimental add-on filter
 
-An **add-on** list that you subscribe to *next to* one of the main Original Language filters. It doesn't replace any of them. Nothing outside `experimental/` is changed or read at runtime, and the main filters, the userscript and `npm test` are untouched.
+An **add-on** list that you subscribe to *next to* one of the main Untranslate Web AdGuard filters. It doesn't replace any of them, and the main AdGuard lists don't include these modules.
+
+**Userscript users don't need this list.** The userscript already contains every module below, switched off by default. Turn them on one by one in the userscript's **Settings** panel.
 
 ```
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/experimental/filters/original-language-experimental-adguard.txt
+https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/experimental/filters/original-language-experimental-adguard.txt
 ```
 
 Add it as a **trusted** custom filter in AdGuard, the same way as the main list. Every module is untested on live sites. If something breaks, disable this list first.
@@ -23,7 +25,7 @@ To get debug output, run `localStorage.setItem('agOriginalLanguageDebug', '1')` 
 
 ### Known risk: oEmbed from google.com
 
-lnoss calls oEmbed from the extension background, which has a host permission. A filter runs inside google.com, so the request only succeeds if `www.youtube.com/oembed` sends CORS headers. I couldn't verify this from here. When the request is blocked, the module turns itself off for the tab (`sessionStorage.agExperimentalOembedBlocked`) after one failed request. A userscript can work around this with `GM_xmlhttpRequest`.
+lnoss calls oEmbed from the extension background, which has a host permission. A filter runs inside google.com, so the request only succeeds if `www.youtube.com/oembed` sends CORS headers. I couldn't verify this from here. When the request is blocked, the module turns itself off for the tab (`sessionStorage.agExperimentalOembedBlocked`) after one failed request. The userscript works around this: it makes the request with `GM_xmlhttpRequest`, which has no CORS limit, and a failed lookup there never switches the module off.
 
 ## Build and test
 
@@ -33,7 +35,7 @@ python experimental/build_experimental.py --check
 node experimental/tests/experimental.cjs            # jsdom behaviour tests
 ```
 
-The build imports `build.py` read-only (its `rule()` compiler, `GOOGLE_DOMAINS` and output helpers), so the rules are compiled exactly like the main ones. CI runs both checks in a separate `experimental` job, so a failure there never marks the main filters red.
+The modules are declared in the `MODULES` manifest in `build.py` with `group='experimental'`. This build takes them from there and compiles them with the same `rule()` compiler as the main lists; `build.py` also puts them in the userscript, off by default. CI runs both checks in a separate `experimental` job, so a failure there never marks the main filters red.
 
 ## Review of the three projects
 

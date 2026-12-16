@@ -1,57 +1,91 @@
 <div align="center">
 
-<img src="assets/icon.svg" alt="Original Language icon" width="112" height="112">
+<img src="assets/icon.svg" alt="Untranslate Web icon" width="112" height="112">
 
-# Original Language for AdGuard
+# Untranslate Web
 
 **Stop unwanted automatic translations and browse the web in the language it was written in.**
 
-[![Tests](https://github.com/lucasvhol/adguard-original-language/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lucasvhol/adguard-original-language/actions/workflows/test.yml)
-[![Version](https://img.shields.io/github/package-json/v/lucasvhol/adguard-original-language?label=version&color=4338ca)](https://github.com/lucasvhol/adguard-original-language/commits/main)
-[![License: MIT](https://img.shields.io/github/license/lucasvhol/adguard-original-language?color=14b8a6)](LICENSE)
-[![AdGuard filter](https://img.shields.io/badge/AdGuard-custom%20filter-68bc71)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foriginal-language-adguard.txt&title=Original%20Language)
-[![Userscript](https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-f7b500)](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language.user.js)
+[![Tests](https://github.com/lucasvhol/untranslate-web/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lucasvhol/untranslate-web/actions/workflows/test.yml)
+[![Version](https://img.shields.io/github/package-json/v/lucasvhol/untranslate-web?label=version&color=4338ca)](https://github.com/lucasvhol/untranslate-web/commits/main)
+[![License: MIT](https://img.shields.io/github/license/lucasvhol/untranslate-web?color=14b8a6)](LICENSE)
+[![Userscript](https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey%20%7C%20ScriptCat-f7b500)](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/original-language.user.js)
+[![AdGuard filter](https://img.shields.io/badge/AdGuard-custom%20filter-68bc71)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Funtranslate-web%2Fmain%2Ffilters%2Foriginal-language-adguard.txt&title=Untranslate%20Web)
+[![uBlock Origin](https://img.shields.io/badge/uBlock%20Origin-list-800000)](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Funtranslate-web%2Fmain%2Ffilters%2Fublock-origin.txt&title=Untranslate%20Web%20%28uBO%29)
 
-[Install](#installation) · [Features](#features) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Install](#quick-install) · [Userscript](#userscript) · [AdGuard](#adguard) · [uBlock Origin](#ublock-origin) · [Features](#features) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 </div>
 
 ---
 
-Original Language is a set of custom AdGuard filters, plus a userscript for other blockers, that undoes automatic translation on Google Search, YouTube, Reddit, Microsoft Learn, Google Translate proxies and, optionally, X, LinkedIn, Facebook, Instagram and Threads.
+Untranslate Web undoes automatic translation on Google Search, YouTube, Reddit, Microsoft Learn, Google Translate proxies and, optionally, X, LinkedIn, Facebook, Instagram and Threads. It ships as a **userscript** for any browser, as **AdGuard** filter lists, and as a small **uBlock Origin** list.
 
 It never translates anything itself, and it never hides a manual "Translate" or "Show translation" button. It only stops sites from translating **by default**.
 
+> [!NOTE]
+> This project used to be called **Original Language for AdGuard** (`adguard-original-language`). GitHub redirects the old links, so existing subscriptions keep updating, but new installs should use the links below.
+
 ## Quick install
 
-| | What you get | Install |
+Pick **one** of these. Don't run the userscript and an AdGuard main filter together, since both would do the same work twice.
+
+| You use | Install | What you get |
 |---|---|---|
-| ⭐ **Main filter** | Every translation fix. Google AI is left as Google shows it. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foriginal-language-adguard.txt&title=Original%20Language) |
-| 🚫 **Main filter, No AI** | Same fixes, plus hides Google AI Overviews and AI Mode. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foriginal-language-no-ai-adguard.txt&title=Original%20Language%20%28No%20AI%29) |
-| 🧪 **Optional extras** | "Show original" on social sites, YouTube descriptions and channel names. Add on top of either main filter. | [**Subscribe in AdGuard**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Fadguard-original-language%2Fmain%2Ffilters%2Foptional-social-originals.txt&title=Original%20Language%20Optional) |
-| 🧩 **Userscript** | Main filter features for uBlock Origin, Brave or any other blocker. | [**Install userscript**](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language.user.js) |
-
-> [!IMPORTANT]
-> In AdGuard's add-filter dialog, turn on **Trusted**. Without it the JavaScript rules do not run and the filter does almost nothing. Install **one** main filter, not both.
-
-> [!NOTE]
-> **Subscribed before v0.7.0?** The lists moved from the repository root to `filters/`, and the old URLs no longer update. Add the list again from the table above, then remove the old subscription.
+| ⭐ **Any browser with a userscript manager** | [**Install userscript**](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/original-language.user.js) | Every feature, including the experimental ones, with a settings panel. Recommended. |
+| 🛡️ **AdGuard** | [**Subscribe**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Funtranslate-web%2Fmain%2Ffilters%2Foriginal-language-adguard.txt&title=Untranslate%20Web) · [**No AI**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Funtranslate-web%2Fmain%2Ffilters%2Foriginal-language-no-ai-adguard.txt&title=Untranslate%20Web%20%28No%20AI%29) | Every main feature as a filter list. Turn on **Trusted**. |
+| 🟥 **uBlock Origin** | [**Subscribe**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Funtranslate-web%2Fmain%2Ffilters%2Fublock-origin.txt&title=Untranslate%20Web%20%28uBO%29) · [**No AI**](https://subscribe.adblockplus.org/?location=https%3A%2F%2Fraw.githubusercontent.com%2Flucasvhol%2Funtranslate-web%2Fmain%2Ffilters%2Fublock-origin-no-ai.txt&title=Untranslate%20Web%20%28uBO%2C%20No%20AI%29) | Only Reddit `?tl=` removal (and optionally hiding Google AI). Add the userscript for everything else. |
 
 ## Features
 
-| Site | What happens |
-|---|---|
-| **Google Search** | Machine-translated result titles and snippets are switched back to the original by clicking Google's own "See original" toggle, on every Google country domain. "Show translation" still works. |
-| **Reddit in Google Search** | Reddit's own translated titles are replaced with the original title rebuilt from the thread's URL. The translated title stays available as a tooltip. Translation parameters (`?tl=`) are removed from Reddit links. |
-| **YouTube** | Original video titles on the home feed, search, Shorts, the watch page, end screen and miniplayer. Original audio track is selected instead of AI dubbing, including on Shorts. Originals are remembered so repeat visits show them before the first paint. |
-| **Reddit** | Translation parameters are removed from links while you browse the site. |
-| **Microsoft Learn** | Machine-translated docs (`ms.translationtype = MT`) open the original `en-us` page. Human-translated pages are left alone. |
-| **Google Translate proxies** | `translate.google.com` and `*.translate.goog` pages redirect to the original website. |
-| **Google AI** *(No AI variant only)* | Hides AI Overviews and the AI Mode tab and buttons with cosmetic rules. |
-| **YouTube details** *(optional)* | Restores original video descriptions and channel names. |
-| **X, LinkedIn, Facebook, Instagram, Threads** *(optional)* | Clicks "Show original" on translated posts. |
+| Site | What happens | Userscript | AdGuard | uBO |
+|---|---|:-:|:-:|:-:|
+| **Google Search** | Machine-translated result titles and snippets are switched back to the original by clicking Google's own "See original" toggle, on every Google country domain. "Show translation" still works. | ✅ | ✅ | ❌ |
+| **Reddit in Google Search** | Reddit's own translated titles are replaced with the original title rebuilt from the thread's URL. The translated title stays available as a tooltip. | ✅ | ✅ | ❌ |
+| **YouTube** | Original video titles on the home feed, search, Shorts, the watch page, end screen and miniplayer. Original audio track instead of AI dubbing, including on Shorts. Originals are remembered so repeat visits show them before the first paint. | ✅ | ✅ | ❌ |
+| **Reddit** | Translation parameters (`?tl=`) are removed from links and page loads. | ✅ | ✅ | ✅ |
+| **Microsoft Learn** | Machine-translated docs (`ms.translationtype = MT`) open the original `en-us` page. Human-translated pages are left alone. | ✅ | ✅ | ❌ |
+| **Google Translate proxies** | `translate.google.com` and `*.translate.goog` pages redirect to the original website. | ✅ | ✅ | ❌ |
+| **Google AI** *(off by default)* | Hides AI Overviews and the AI Mode tab and buttons. | ✅ | No AI list | No AI list |
+| **YouTube details** *(optional)* | Restores original video descriptions and channel names. | ✅ | Optional list | ❌ |
+| **X, LinkedIn, Facebook, Instagram, Threads** *(optional)* | Clicks "Show original" on translated posts. | ✅ | Optional list | ❌ |
+| **Experimental** | Original YouTube thumbnails, no auto-translated captions, a scroll guard on Google, and original titles of YouTube videos in Google results. See [experimental/README.md](experimental/README.md). | ✅ | Experimental list | ❌ |
 
-## Installation
+The original YouTube titles in Google results need a cross-origin request, so they only work reliably in the userscript (`GM_xmlhttpRequest`).
+
+## Userscript
+
+The userscript holds every module, stable and experimental, in one file. A settings panel decides which ones run.
+
+1. Install a userscript manager:
+
+   | Manager | Support |
+   |---|---|
+   | [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox, Safari) | ✅ On Chrome 138+ turn on **Allow user scripts** in the extension's details |
+   | [Violentmonkey](https://violentmonkey.github.io/) (Firefox) | ✅ |
+   | [ScriptCat](https://scriptcat.org/) (Chrome, Edge, Firefox) | ✅ On Chrome 138+ turn on **Allow user scripts** in the extension's details |
+   | Violentmonkey (Chrome, Brave, Edge) | ❌ Still Manifest V2, which current Chromium browsers no longer run. Use Tampermonkey or ScriptCat |
+   | Greasemonkey 4 | ❌ Always runs scripts in an isolated sandbox, so the YouTube player and Reddit modules cannot reach the page |
+
+2. Open [`original-language.user.js`](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/original-language.user.js) and confirm the install. Your manager updates it from this repository.
+
+### Settings
+
+On any supported site, open your manager's menu (its toolbar icon) and choose **Settings** under Untranslate Web. The panel lists each site with its modules:
+
+- **Main** modules are on by default and match the AdGuard filter.
+- **Extra** (hide Google AI), **Optional** (social sites, YouTube details) and **Experimental** modules are off by default and labeled.
+- **Defaults** puts every switch back. **Save and reload** applies the choice to every site.
+
+Settings are saved by the manager (`GM_setValue`), so they survive updates and apply everywhere. The per-site `localStorage` switches from v0.6 (`agOriginalLanguage:optional`, `agOriginalLanguage:no-ai`, `agOriginalLanguageDisabled:<module>`) still work until you save the panel once.
+
+### How it runs
+
+The YouTube audio and title modules call the player's own methods and the Reddit module patches `history.pushState`, so the script must run in the page's JavaScript context while still using `GM_*` APIs. The header sets `@sandbox raw` (Tampermonkey, page world), `@inject-into auto` (Violentmonkey: page world, or the content world where a strict Content Security Policy blocks it) and relies on ScriptCat's default page injection. In the content-world fallback everything works except YouTube audio, the miniplayer title and the Reddit `history.pushState` hook. Don't override the injection mode to `content` in your manager's settings.
+
+A userscript cannot rewrite network requests, so a Reddit page opened with `?tl=` from outside loads once in translation and is then reloaded without it.
+
+## AdGuard
 
 ### 1. Enable AdGuard JavaScript rules
 
@@ -69,18 +103,19 @@ Use a one-click link from [Quick install](#quick-install) and turn on **Trusted*
 
 | Version | Google AI Overviews and AI Mode | Subscription URL |
 |---|---|---|
-| Standard | Left as Google shows them | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language-adguard.txt` |
-| No AI | Hidden | `https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language-no-ai-adguard.txt` |
+| Standard | Left as Google shows them | `https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/original-language-adguard.txt` |
+| No AI | Hidden | `https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/original-language-no-ai-adguard.txt` |
 
-Both versions have the same translation features. Hiding AI is a bonus, not a translation fix, so it lives in its own variant. AdGuard updates the subscription from this repository automatically.
+Both versions have the same translation features. Install **one** of them. Without **Trusted** the JavaScript rules do not run and the filter does almost nothing.
 
-### 3. Optional extras
+### 3. Optional and experimental lists
 
 ```text
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/optional-social-originals.txt
+https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/optional-social-originals.txt
+https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/experimental/filters/original-language-experimental-adguard.txt
 ```
 
-This list is separate because social site interfaces change often. Add it like the main filter, with **Trusted** on. A restored YouTube description keeps clickable links and timestamps, but hashtags and @mentions become plain text.
+Add them on top of a main filter, with **Trusted** on. The optional list is separate because social site interfaces change often. A restored YouTube description keeps clickable links and timestamps, but hashtags and @mentions become plain text. The experimental list is described in [experimental/README.md](experimental/README.md).
 
 <details>
 <summary><b>Individual subscriptions</b> (instead of the main filter)</summary>
@@ -91,53 +126,28 @@ If you want to switch features on and off separately, remove the main filter and
 
 | Feature | Subscription |
 |---|---|
-| Google Search | [google-search.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-search.txt) |
-| Google Translate | [google-translate.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-translate.txt) |
-| Microsoft Learn | [microsoft-learn.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/microsoft-learn.txt) |
-| Reddit | [reddit.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/reddit.txt) |
-| YouTube Titles | [youtube-titles.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/youtube-titles.txt) |
-| YouTube Audio | [youtube-audio.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/youtube-audio.txt) |
-| Hide Google AI | [google-no-ai.txt](https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/google-no-ai.txt) |
+| Google Search | [google-search.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/google-search.txt) |
+| Google Translate | [google-translate.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/google-translate.txt) |
+| Microsoft Learn | [microsoft-learn.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/microsoft-learn.txt) |
+| Reddit | [reddit.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/reddit.txt) |
+| YouTube Titles | [youtube-titles.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/youtube-titles.txt) |
+| YouTube Audio | [youtube-audio.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/youtube-audio.txt) |
+| Hide Google AI | [google-no-ai.txt](https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/google-no-ai.txt) |
 
 Hide Google AI is cosmetic only, so it does not need Trusted. Add it on top of the Standard filter or the individual lists, never alongside the No AI filter, which already includes it. AdGuard's own **Other annoyances** filter also hides AI Overviews.
 
 </details>
 
-<details>
-<summary><b>Userscript</b> for uBlock Origin, Brave and other blockers</summary>
+## uBlock Origin
 
-<br>
+uBlock Origin only runs its own built-in scriptlets, not custom JavaScript, so AdGuard's `#%#` script rules can't be ported. The uBO lists hold the rules uBO can run:
 
-Filter-list JavaScript rules only run in AdGuard. Elsewhere, install a userscript manager and open:
-
-```text
-https://raw.githubusercontent.com/lucasvhol/adguard-original-language/main/filters/original-language.user.js
-```
-
-| Manager | Support |
-|---|---|
-| [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Edge, Firefox, Safari) | ✅ On Chrome 138+ turn on **Allow user scripts** in the extension's details, as for AdGuard |
-| [Violentmonkey](https://violentmonkey.github.io/) (Firefox) | ✅ |
-| Violentmonkey (Chrome, Brave, Edge) | ❌ Still Manifest V2, which current Chromium browsers no longer run. Use Tampermonkey |
-| Greasemonkey 4 | ❌ Always runs scripts in an isolated sandbox, so the YouTube player and Reddit modules cannot reach the page |
-
-The userscript has the same features as the main filter and updates through your manager. Do not run it together with the AdGuard filter.
-
-The script must run in the page's own JavaScript context, because the YouTube audio and title modules call the player's methods and the Reddit module patches `history.pushState`. The header sets `@grant none`, `@inject-into auto` (Violentmonkey) and `@sandbox raw` (Tampermonkey) for this. On Firefox, sites with a strict Content Security Policy (Google, YouTube) can block page injection; Violentmonkey then runs the script in its content world, where everything works except YouTube audio, the miniplayer title and the Reddit `history.pushState` hook. Do not override the injection mode to `content` in your manager's settings.
-
-Settings are stored in the site's `localStorage`, so they survive updates. Run these in the console (<kbd>F12</kbd>) on the site in question and reload:
-
-| Setting | Run on | Command |
+| List | Rules | Subscription URL |
 |---|---|---|
-| Optional extras (social "Show original", YouTube details) | x.com, youtube.com, etc. | `localStorage.setItem('agOriginalLanguage:optional', '1')` |
-| Hide Google AI Overviews and AI Mode | your Google domain | `localStorage.setItem('agOriginalLanguage:no-ai', '1')` |
-| Turn one module off | that site | `localStorage.setItem('agOriginalLanguageDisabled:google-search', '1')` |
+| Standard | Reddit `?tl=` removal | `https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/ublock-origin.txt` |
+| No AI | The same, plus hiding Google AI Overviews and AI Mode | `https://raw.githubusercontent.com/lucasvhol/untranslate-web/main/filters/ublock-origin-no-ai.txt` |
 
-Remove a key with `localStorage.removeItem(...)` to undo it. Modules: `google-search`, `google-no-ai`, `google-proxy`, `microsoft-learn`, `reddit-links`, `youtube-titles`, `youtube-audio`, `youtube-details`, `social-originals`.
-
-Differences from the AdGuard filter: a userscript cannot rewrite network requests, so a Reddit page opened with `?tl=` from outside loads once in translation and is then reloaded without it.
-
-</details>
+Use the one-click links in [Quick install](#quick-install), or open **uBlock Origin → Dashboard → Filter lists → Import**, paste the URL and click **Apply changes**. For Google, YouTube and everything else, also install the [userscript](#userscript). uBO and the userscript don't overlap, so they're safe together. If you hide Google AI with the uBO No AI list, leave **Hide Google AI** off in the userscript.
 
 ### Keeping a translated page
 
@@ -150,20 +160,20 @@ Google Translate proxies and machine-translated Microsoft Learn pages redirect t
 - **Original audio.** YouTube's audio track menu is switched from AI dubbing to the original track.
 - **Redirects.** Translation proxies and machine-translated docs go to the original page.
 
-Everything runs locally in the page. The only network requests the filter makes are to YouTube's own oEmbed endpoint on youtube.com, to look up original titles. No data goes to any third party.
+Everything runs locally in the page. The only network requests made are to YouTube's own oEmbed endpoint on youtube.com, to look up original titles. No data goes to any third party.
 
 ## Compatibility
 
 | Platform | Support |
 |---|---|
+| Tampermonkey, ScriptCat, Violentmonkey (Firefox) | ✅ Every feature, through the [userscript](#userscript) |
 | AdGuard browser extension (Chrome, Edge) | ✅ With JavaScript rules allowed |
 | Other AdGuard browser extensions | ⚠️ Depends on JavaScript rule support |
 | AdGuard for Windows / macOS | ⚠️ Depends on filtering configuration |
+| uBlock Origin | ⚠️ Reddit (and Google AI hiding) only, pair it with the userscript |
+| Brave Shields, other blockers | ❌ Use the userscript |
 | AdGuard DNS / AdGuard Home | ❌ No JavaScript rules |
-| Mobile content blockers | ⚠️ Limited JavaScript support |
-| uBlock Origin, Brave, other blockers | ❌ Filter lists not supported, use the userscript |
-| Tampermonkey, Violentmonkey (Firefox) | ✅ Through the userscript, see [Userscript](#installation) |
-| Violentmonkey on Chromium, Greasemonkey 4 | ❌ See [Userscript](#installation) |
+| Violentmonkey on Chromium, Greasemonkey 4 | ❌ See [Userscript](#userscript) |
 
 ## Known limitations
 
@@ -181,11 +191,13 @@ This is not a universal translation blocker. Content that a site translates on i
 ## Troubleshooting
 
 <details>
-<summary><b>The filter does nothing</b></summary>
+<summary><b>Nothing happens</b></summary>
 
 <br>
 
-Check that AdGuard is on, the subscription is marked **Trusted**, and (on Chrome 138+) **Allow user scripts** is enabled for AdGuard. Reload the page afterward.
+**AdGuard:** check that AdGuard is on, the subscription is marked **Trusted**, and (on Chrome 138+) **Allow user scripts** is enabled for AdGuard.
+**Userscript:** check that the script is enabled in your manager, that (on Chrome 138+) **Allow user scripts** is enabled for the manager, and that the module is on in **Settings**.
+Reload the page afterward.
 
 </details>
 
@@ -203,7 +215,7 @@ YouTube's servers send titles already translated, so each original is looked up 
 
 <br>
 
-Disable the Original Language filter and reload. If the problem goes away, please [open an issue](https://github.com/lucasvhol/adguard-original-language/issues) with the debug log below.
+Turn off the modules for that site in the userscript **Settings**, or disable the AdGuard filter, and reload. If the problem goes away, please [open an issue](https://github.com/lucasvhol/untranslate-web/issues) with the debug log below. Turn experimental modules off first.
 
 </details>
 
@@ -218,7 +230,7 @@ Open the site, press <kbd>F12</kbd>, open **Console** and run:
 localStorage.setItem('agOriginalLanguageDebug', '1')
 ```
 
-Reload and enable the **Verbose** log level. Lines starting with `[Original Language]` show the version, active features and what was restored. Run `localStorage.removeItem('agOriginalLanguageDebug')` to turn it off.
+Reload and enable the **Verbose** log level. Lines starting with `[Untranslate Web]` show the version, active features and what was restored. Run `localStorage.removeItem('agOriginalLanguageDebug')` to turn it off.
 
 </details>
 
@@ -227,13 +239,13 @@ Reload and enable the **Verbose** log level. Lines starting with `[Original Lang
 
 <br>
 
-Open **AdGuard → Settings → Filters → Custom filters** and remove the Original Language subscriptions. For the userscript, delete it in your userscript manager.
+Open **AdGuard → Settings → Filters → Custom filters** and remove the Untranslate Web subscriptions. In uBlock Origin, untick the lists under **Filter lists**. For the userscript, delete it in your userscript manager.
 
 </details>
 
 ## Development
 
-The readable sources are in `src/`. `build.py` compiles them into the AdGuard lists and the userscript in `filters/`, which are committed so subscriptions can load them straight from GitHub.
+The readable sources are in `src/`. `build.py` compiles them into the AdGuard lists, the uBlock Origin lists and the userscript in `filters/`, which are committed so subscriptions can load them straight from GitHub.
 
 ```bash
 npm ci                      # install jsdom for the tests
@@ -246,8 +258,9 @@ python build.py --check     # fail if generated files are out of date (CI runs t
 |---|---|
 | `src/` | One source module per feature, for example `google-search.js`, `youtube-titles.js` |
 | `src/lib/` | Shared helpers, pulled in with `/* @include lib/name.js */` |
+| `src/userscript/` | Userscript-only runtime: settings storage, the settings panel, `GM_xmlhttpRequest` helper |
 | `filters/` | **Generated.** The lists and userscript people subscribe to |
-| `build.py` | Version number, domain lists, Google AI selectors and the list/userscript layout |
+| `build.py` | Version, repository name, domain lists and the `MODULES` manifest that every target is built from |
 | `tests/` | jsdom tests that run the compiled rules against simulated pages |
 | `experimental/` | Add-on list with its own `src/`, `filters/`, build and tests, see [experimental/README.md](experimental/README.md) |
 | `assets/` | Project icon |
@@ -255,7 +268,8 @@ python build.py --check     # fail if generated files are out of date (CI runs t
 Rules for contributors:
 
 - Edit `src/` and `build.py`, never anything in `filters/`.
-- Subscription URLs are permanent. raw.githubusercontent.com cannot redirect, so moving or renaming a list needs a generated copy at the old path for a transition period.
+- A new module is one `Module(...)` entry in `MODULES`: its id, site, settings label, group (`main`, `extra`, `optional` or `experimental`), domains and source or CSS. The AdGuard lists, the userscript and the uBO lists all pick it up from there.
+- Subscription URLs are permanent. raw.githubusercontent.com cannot redirect a moved file, so moving or renaming a list needs a generated copy at the old path for a transition period. Renaming the repository is different: GitHub redirects it. The repository name lives only in `GITHUB_REPO` in `build.py`.
 - Bump `VERSION` in `build.py` and `version` in `package.json` together.
 - The tests do not replace a check in a real browser, since the target sites change often.
 
